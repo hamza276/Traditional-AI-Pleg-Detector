@@ -1,0 +1,184 @@
+"""Human-readable explanation mapping for Stage 6 fusion decisions."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+import math
+from typing import Sequence
+
+from .calibration import CalibrationDecision, VerdictLabel
+from .feature_aggregation import FeatureStage
+from .ml_engine import FeatureAttribution
+
+
+@dataclass(frozen=True, slots=True)
+class ExplanationReason:
+    """One human-readable reason attached to a verdict."""
+
+    feature_name: str
+    stage: FeatureStage
+    message: str
+    contribution: float
+    direction: str
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.feature_name, str) or not self.feature_name.strip():
+            raise ValueError("feature_name must be a non-empty string.")
+        if not isinstance(self.stage, FeatureStage):
+            object.__setattr__(self, "stage", FeatureStage(self.stage))
+        if not isinstance(self.message, str) or not self.message.strip():
+            raise ValueError("message must be a non-empty string.")
+        if not isinstance(self.contribution, (int, float)) or not math.isfinite(
+            float(self.contribution)
+        ):
+            raise ValueError("contribution must be finite.")
+        if self.direction not in {"supports_plagiarism", "supports_originality", "neutral"}:
+            raise ValueError("direction must be a known attribution direction.")
+
+
+@dataclass(frozen=True, slots=True)
+class VerdictExplanation:
+    """Explainable summary for a Stage 6 verdict."""
+
+    summary: str
+    reasons: tuple[ExplanationReason, ...]
+    review_note: str | None = None
+    warnings: tuple[str, ...] = field(default_factory=tuple)
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.summary, str) or not self.summary.strip():
+            raise ValueError("summary must be a non-empty string.")
+        if not isinstance(self.reasons, tuple):
+            raise TypeError("reasons must be a tuple.")
+        if any(not isinstance(reason, ExplanationReason) for reason in self.reasons):
+            raise TypeError("reasons must contain ExplanationReason objects.")
+        if self.review_note is not None and not isinstance(self.review_note, str):
+            raise TypeError("review_note must be a string or None.")
+        if not isinstance(self.warnings, tuple):
+            raise TypeError("warnings must be a tuple.")
+
+
+class ExplanationMapper:
+    """Map model attributions into user-facing explanation reasons."""
+
+    def __init__(self, *, max_reasons: int = 8) -> None:
+        """Create an explanation mapper."""
+
+        if not isinstance(max_reasons, int):
+            raise TypeError("max_reasons must be an integer.")
+        if max_reasons <= 0:
+            raise ValueError("max_reasons must be greater than zero.")
+        self._max_reasons = max_reasons
+
+    def build_reasons(
+        self,
+        *,
+        attributions: Sequence[FeatureAttribution],
+        max_reasons: int | None = None,
+    ) -> tuple[ExplanationReason, ...]:
+        """Map top feature attributions to human-readable evidence strings."""
+
+        if not isinstance(attributions, Sequence):
+            raise TypeError("attributions must be a sequence.")
+        limit = self._max_reasons if max_reasons is None else max_reasons
+        if not isinstance(limit, int) or limit <= 0:
+            raise ValueError("max_reasons must be a positive integer.")
+
+        ordered = sorted(
+            attributions,
+            key=lambda item: (
+                -abs(item.contribution),
+                item.feature_name,
+            ),
+        )
+        reasons: list[ExplanationReason] = []
+        for attribution in ordered:
+            if not isinstance(attribution, FeatureAttribution):
+                raise TypeError("attributions must contain FeatureAttribution objects.")
+            if attribution.direction == "neutral" or abs(attribution.contribution) <= 1e-12:
+                continue
+            reasons.append(
+                ExplanationReason(
+                    feature_name=attribution.feature_name,
+                    stage=attribution.stage,
+                    message=self._message_for_attribution(attribution),
+                    contribution=attribution.contribution,
+                    direction=attribution.direction,
+                )
+            )
+            if len(reasons) >= limit:
+                break
+        return tuple(reasons)
+
+    def build_explanation(
+        self,
+        *,
+        decision: CalibrationDecision,
+        attributions: Sequence[FeatureAttribution],
+        warnings: Sequence[str] = (),
+    ) -> VerdictExplanation:
+        """Build the final explanation bundle for a verdict."""
+
+        if not isinstance(decision, CalibrationDecision):
+            raise TypeError("decision must be a CalibrationDecision.")
+        if not isinstance(warnings, Sequence):
+            raise TypeError("warnings must be a sequence.")
+        reasons = self.build_reasons(attributions=attributions)
+        review_note = (
+            "The score is close to a threshold boundary and should be reviewed."
+            if decision.within_review_margin
+            else None
+        )
+        return VerdictExplanation(
+            summary=self._summary_for_decision(decision),
+            reasons=reasons,
+            review_note=review_note,
+            warnings=tuple(str(warning) for warning in warnings if str(warning)),
+        )
+
+    @staticmethod
+    def _summary_for_decision(decision: CalibrationDecision) -> str:
+        label_text = {
+            VerdictLabel.CLEAR: "The fused evidence does not indicate likely plagiarism.",
+            VerdictLabel.LOW: "The fused evidence indicates a weak plagiarism signal.",
+            VerdictLabel.MODERATE: "The fused evidence indicates a moderate plagiarism signal.",
+            VerdictLabel.HIGH: "The fused evidence indicates a strong plagiarism signal.",
+            VerdictLabel.CRITICAL: "The fused evidence indicates a critical plagiarism signal.",
+        }[decision.label]
+        return f"{label_text} Probability={decision.probability:.4f}."
+
+    def _message_for_attribution(self, attribution: FeatureAttribution) -> str:
+        feature = attribution.feature_name
+        value = attribution.raw_value
+        direction = (
+            "increases" if attribution.direction == "supports_plagiarism" else "decreases"
+        )
+
+        if attribution.stage == FeatureStage.STAGE1_RETRIEVAL:
+            return (
+                f"Stage 1 retrieval feature {feature}={value:.4g} {direction} the fused score "
+                "because candidate retrieval found similar source material."
+            )
+        if attribution.stage == FeatureStage.STAGE2_EXACT:
+            return (
+                f"Stage 2 exact-match feature {feature}={value:.4g} {direction} the fused score "
+                "based on exact token overlap and coverage evidence."
+            )
+        if attribution.stage == FeatureStage.STAGE3_ALIGNMENT:
+            return (
+                f"Stage 3 local-alignment feature {feature}={value:.4g} {direction} the fused score "
+                "through alignment, gap, or syntax similarity evidence."
+            )
+        if attribution.stage == FeatureStage.STAGE4_SEMANTIC:
+            return (
+                f"Stage 4 semantic feature {feature}={value:.4g} {direction} the fused score "
+                "using vector similarity and cross-lingual coverage evidence."
+            )
+        if attribution.stage == FeatureStage.STAGE5_STYLOMETRY:
+            return (
+                f"Stage 5 stylometry feature {feature}={value:.4g} {direction} the fused score "
+                "from author-style consistency or author-profile evidence."
+            )
+        return (
+            f"Cross-stage feature {feature}={value:.4g} {direction} the fused score."
+        )

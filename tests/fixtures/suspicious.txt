@@ -1,0 +1,5 @@
+The quick brown fox jumps over the lazy dog near the river bank.
+Machine learning models are trained on large datasets to improve accuracy.
+Natural language processing enables computers to understand human language effectively.
+The algorithm processes text by tokenising words and computing similarity scores.
+Students must submit original work and avoid copying from external sources without citation.
