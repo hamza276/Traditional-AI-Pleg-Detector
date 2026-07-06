@@ -1,0 +1,5 @@
+# Scaffold directory: keep docs tracked, ignore any data dropped in here.
+*
+!.gitignore
+!README.md
+!*/

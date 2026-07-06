@@ -1,0 +1,12 @@
+# Scaffold directory: benchmark code and small summaries are tracked;
+# generated/large benchmark artifacts are not.
+results/
+*.csv
+*.parquet
+*.jsonl
+*.npy
+*.npz
+*.pkl
+*.zip
+*.tar.gz
+*.log
