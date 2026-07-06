@@ -262,6 +262,7 @@ class MinHashLSHRetriever:
         num_bands: int | None = None,
         hash_seed: int | None = None,
         namespace: str | None = None,
+        max_candidates_per_query: int | None = None,
         stage1_settings: Stage1Settings | None = None,
     ) -> None:
         """Create a chunk-level MinHash LSH retriever.
@@ -280,6 +281,14 @@ class MinHashLSHRetriever:
                 ``stage1_settings.hash_seed`` when omitted.
             namespace: Logical namespace included in Redis-ready bucket keys.
                 Defaults to ``stage1_settings.namespace`` when omitted.
+            max_candidates_per_query: Hard cap on the number of bucket-matched
+                candidates that are scored (signature loaded and Jaccard
+                estimated) per ``query`` call. Candidates are ranked by
+                descending matched-band count (then ascending chunk id) before
+                the cap is applied, so the most-evidenced candidates are kept.
+                This bounds per-query cost when a boilerplate/common chunk
+                creates a "hot" LSH bucket shared by many chunks. Defaults to
+                ``stage1_settings.max_candidates_per_query`` when omitted.
             stage1_settings: Optional settings override. Defaults to the
                 shared :data:`~plagiarism_engine.settings.default_settings`
                 Stage 1 group.
@@ -300,6 +309,8 @@ class MinHashLSHRetriever:
             hash_seed = resolved_settings.hash_seed
         if namespace is None:
             namespace = resolved_settings.namespace
+        if max_candidates_per_query is None:
+            max_candidates_per_query = resolved_settings.max_candidates_per_query
 
         if not isinstance(storage_backend, StorageBackend):
             raise TypeError("storage_backend must implement StorageBackend.")
@@ -313,6 +324,8 @@ class MinHashLSHRetriever:
             raise TypeError("threshold must be numeric.")
         if not isinstance(namespace, str):
             raise TypeError("namespace must be a string.")
+        if not isinstance(max_candidates_per_query, int):
+            raise TypeError("max_candidates_per_query must be an integer.")
 
         threshold_float = float(threshold)
         if num_perm <= 0:
@@ -329,6 +342,8 @@ class MinHashLSHRetriever:
             raise ValueError("namespace must not be empty.")
         if ":" in namespace:
             raise ValueError("namespace must not contain ':'.")
+        if max_candidates_per_query <= 0:
+            raise ValueError("max_candidates_per_query must be greater than zero.")
 
         self._storage = storage_backend
         self._num_perm = num_perm
@@ -337,6 +352,7 @@ class MinHashLSHRetriever:
         self._rows_per_band = num_perm // num_bands
         self._hash_seed = hash_seed
         self._namespace = namespace
+        self._max_candidates_per_query = max_candidates_per_query
 
     @property
     def num_perm(self) -> int:
@@ -361,6 +377,12 @@ class MinHashLSHRetriever:
         """Return the number of MinHash rows per LSH band."""
 
         return self._rows_per_band
+
+    @property
+    def max_candidates_per_query(self) -> int:
+        """Return the per-query cap on candidates scored before truncation."""
+
+        return self._max_candidates_per_query
 
     def build_signature(
         self,
@@ -523,8 +545,19 @@ class MinHashLSHRetriever:
         for bucket_key in self.bucket_keys_for_signature(signature):
             matched_counts.update(self._storage.get_bucket_members(bucket_key))
 
+        scoring_candidates: Iterable[tuple[str, int]] = matched_counts.items()
+        if len(matched_counts) > self._max_candidates_per_query:
+            # Guard the scoring loop itself (not just the final `limit`
+            # truncation below): rank by descending matched-band count first
+            # so a boilerplate/hot bucket cannot force unbounded per-candidate
+            # signature loads and Jaccard estimation.
+            scoring_candidates = sorted(
+                matched_counts.items(),
+                key=lambda item: (-item[1], item[0]),
+            )[: self._max_candidates_per_query]
+
         candidates: list[LSHChunkCandidate] = []
-        for candidate_chunk_id, matched_bands in matched_counts.items():
+        for candidate_chunk_id, matched_bands in scoring_candidates:
             if not include_self and candidate_chunk_id == signature.chunk_id:
                 continue
 

@@ -54,11 +54,15 @@ def test_stage1_defaults_match_historical_hardcoded_values() -> None:
     assert stage1.winnowing_hash_seed == 13
     assert stage1.min_idf_weight == 0.0
     assert stage1.default_idf_weight == 1.0
+    assert stage1.winnowing_k == 5
+    assert stage1.winnowing_window_size == 4
     assert stage1.num_perm == 128
     assert stage1.threshold == 0.5
     assert stage1.num_bands == 32
     assert stage1.hash_seed == 13
     assert stage1.namespace == "default"
+    assert stage1.max_candidates_per_query == 1_000
+    assert stage1.retrieval_limit_per_chunk == 10
 
 
 def test_stage2_defaults_match_historical_hardcoded_values() -> None:
@@ -229,6 +233,21 @@ def test_stage1_env_override_changes_minhash_num_perm(monkeypatch) -> None:
     # Omitting the override still yields the historical hardcoded default.
     unaffected = MinHashLSHRetriever(storage_backend=InMemoryStorageBackend())
     assert unaffected.num_perm == 128
+
+
+def test_stage1_env_override_changes_max_candidates_per_query(monkeypatch) -> None:
+    monkeypatch.setenv("PLAGENGINE_STAGE1__MAX_CANDIDATES_PER_QUERY", "7")
+    fresh = PlagEngineSettings()
+    assert fresh.stage1.max_candidates_per_query == 7
+
+    retriever = MinHashLSHRetriever(
+        storage_backend=InMemoryStorageBackend(),
+        stage1_settings=fresh.stage1,
+    )
+    assert retriever.max_candidates_per_query == 7
+
+    unaffected = MinHashLSHRetriever(storage_backend=InMemoryStorageBackend())
+    assert unaffected.max_candidates_per_query == 1_000
 
 
 def test_stage2_env_override_changes_min_match_len(monkeypatch) -> None:

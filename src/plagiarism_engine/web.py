@@ -24,6 +24,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_valida
 from starlette.datastructures import UploadFile as StarletteUploadFile
 
 from plagiarism_engine import __version__
+from plagiarism_engine.orchestration import PlagiarismPipeline, derive_document_id
 from plagiarism_engine.pipeline_runner import run_deterministic_pipeline
 from plagiarism_engine.settings import default_settings
 from plagiarism_engine.stage6_ml_fusion import FeatureAggregator, StrictnessLevel
@@ -37,8 +38,12 @@ DEFAULT_MAX_INPUT_BYTES: Final[int] = default_settings.web.max_input_bytes
 MAX_INPUT_BYTES_ENV: Final[str] = "PLAGIARISM_ENGINE_MAX_INPUT_BYTES"
 MAX_REQUEST_BYTES_ENV: Final[str] = "PLAGIARISM_ENGINE_MAX_REQUEST_BYTES"
 STRICTNESS_VALUES: Final[tuple[str, str, str]] = ("lenient", "standard", "strict")
+ENGINE_VALUES: Final[tuple[str, str]] = ("deterministic", "real")
+_REAL_ENGINE_RUNNER_MODE: Final[str] = "real_pipeline"
+_DETERMINISTIC_ENGINE_RUNNER_MODE: Final[str] = "deterministic_cli_smoke"
 
 StrictnessLiteral = Literal["lenient", "standard", "strict"]
+EngineLiteral = Literal["deterministic", "real"]
 
 
 class FeatureSchemaResponse(BaseModel):
@@ -79,6 +84,7 @@ class ScanJSONRequest(BaseModel):
     suspicious_text: str = Field(min_length=1)
     source_texts: list[str] = Field(min_length=1)
     strictness: StrictnessLiteral = "standard"
+    engine: EngineLiteral = "deterministic"
 
 
 class AttributionResponse(BaseModel):
@@ -250,31 +256,68 @@ async def health() -> HealthResponse:
 
 @app.post("/api/v1/scan", response_model=ScanResponse)
 async def scan(request: Request) -> ScanResponse:
-    """Scan JSON text or multipart text files using the deterministic runner."""
+    """Scan JSON text or multipart text files using the selected engine."""
 
     content_type = request.headers.get("content-type", "").casefold()
     if "multipart/form-data" in content_type:
-        suspicious_text, source_texts, strictness = await _parse_multipart_scan(request)
+        suspicious_text, source_texts, strictness, engine = await _parse_multipart_scan(
+            request
+        )
     elif "application/json" in content_type or not content_type:
-        suspicious_text, source_texts, strictness = await _parse_json_scan(request)
+        suspicious_text, source_texts, strictness, engine = await _parse_json_scan(request)
     else:
         raise HTTPException(
             status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
             detail="Unsupported media type.",
         )
 
-    verdict = await asyncio.to_thread(
-        run_deterministic_pipeline,
+    if engine == "real":
+        verdict = await asyncio.to_thread(
+            _run_real_pipeline,
+            suspicious_text=suspicious_text,
+            source_texts=tuple(source_texts),
+            strictness=strictness,
+        )
+        runner_mode = _REAL_ENGINE_RUNNER_MODE
+    else:
+        verdict = await asyncio.to_thread(
+            run_deterministic_pipeline,
+            suspicious_text=suspicious_text,
+            source_texts=tuple(source_texts),
+            strictness=strictness,
+        )
+        runner_mode = _DETERMINISTIC_ENGINE_RUNNER_MODE
+    return _build_scan_response(verdict=verdict, runner_mode=runner_mode)
+
+
+def _run_real_pipeline(
+    *,
+    suspicious_text: str,
+    source_texts: tuple[str, ...],
+    strictness: StrictnessLevel,
+) -> Any:
+    """Run the real Stage 1-3 pipeline for one web scan request.
+
+    Document ids are content-addressed (SHA-256 based) and namespaced by role
+    so a suspicious text byte-identical to a source text never collides with
+    it in the retrieval index.
+    """
+
+    source_documents = {
+        f"web-source:{derive_document_id(text)}": text for text in source_texts
+    }
+    pipeline = PlagiarismPipeline()
+    return pipeline.check(
+        suspicious_document_id=f"web-suspicious:{derive_document_id(suspicious_text)}",
         suspicious_text=suspicious_text,
-        source_texts=tuple(source_texts),
+        source_documents=source_documents,
         strictness=strictness,
     )
-    return _build_scan_response(verdict=verdict)
 
 
 async def _parse_json_scan(
     request: Request,
-) -> tuple[str, tuple[str, ...], StrictnessLevel]:
+) -> tuple[str, tuple[str, ...], StrictnessLevel, str]:
     """Parse and validate a JSON scan request."""
 
     try:
@@ -302,12 +345,13 @@ async def _parse_json_scan(
         parsed.suspicious_text,
         tuple(parsed.source_texts),
         _parse_strictness(parsed.strictness),
+        parsed.engine,
     )
 
 
 async def _parse_multipart_scan(
     request: Request,
-) -> tuple[str, tuple[str, ...], StrictnessLevel]:
+) -> tuple[str, tuple[str, ...], StrictnessLevel, str]:
     """Parse and validate a multipart scan request."""
 
     try:
@@ -321,6 +365,7 @@ async def _parse_multipart_scan(
     suspicious_upload = form.get("suspicious_file")
     source_uploads = form.getlist("source_files")
     strictness_value = form.get("strictness", "standard")
+    engine_value = form.get("engine", "deterministic")
 
     if not isinstance(suspicious_upload, StarletteUploadFile):
         raise HTTPException(
@@ -339,6 +384,11 @@ async def _parse_multipart_scan(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail="Invalid strictness value.",
         )
+    if not isinstance(engine_value, str):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Invalid engine value.",
+        )
 
     max_bytes = _max_input_bytes()
     suspicious_text = await _read_upload_text_limited(
@@ -354,7 +404,12 @@ async def _parse_multipart_scan(
         )
         for upload in source_uploads
     ]
-    return suspicious_text, tuple(source_texts), _parse_strictness(strictness_value)
+    return (
+        suspicious_text,
+        tuple(source_texts),
+        _parse_strictness(strictness_value),
+        _parse_engine(engine_value),
+    )
 
 
 async def _read_upload_text_limited(
@@ -422,7 +477,18 @@ def _parse_strictness(value: str) -> StrictnessLevel:
         ) from exc
 
 
-def _build_scan_response(*, verdict: Any) -> ScanResponse:
+def _parse_engine(value: str) -> str:
+    """Parse and validate the engine selector for multipart requests."""
+
+    if value not in ENGINE_VALUES:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Invalid engine value.",
+        )
+    return value
+
+
+def _build_scan_response(*, verdict: Any, runner_mode: str) -> ScanResponse:
     """Convert a Stage 6 verdict into a response-model-validated payload."""
 
     schema_names = tuple(str(name) for name in verdict.feature_vector.schema.feature_names)
@@ -476,7 +542,7 @@ def _build_scan_response(*, verdict: Any) -> ScanResponse:
         raw_score=_rounded_float(verdict.prediction.raw_score),
         top_attributions=attributions,
         diagnostics=DiagnosticsResponse(
-            runner_mode="deterministic_cli_smoke",
+            runner_mode=runner_mode,
             package_version=__version__,
             strictness=verdict.strictness.value,
             imputed_feature_count=int(verdict.feature_vector.imputed_mask.sum()),

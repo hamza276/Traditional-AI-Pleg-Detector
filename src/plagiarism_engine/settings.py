@@ -44,12 +44,25 @@ class Stage1Settings(BaseModel):
     min_idf_weight: float = 0.0
     default_idf_weight: float = 1.0
 
+    # WinnowingFingerprinter has no built-in settings fallback for k/window_size
+    # (both are required constructor args); these defaults are sourced by
+    # orchestration.plagiarism_pipeline when it constructs the fingerprinter.
+    winnowing_k: int = 5
+    winnowing_window_size: int = 4
+
     # MinHashLSHRetriever
     num_perm: int = 128
     threshold: float = 0.5
     num_bands: int = 32
     hash_seed: int = 13
     namespace: str = "default"
+    # Hard cap on candidates scored (loaded + Jaccard-estimated) per query,
+    # applied before the expensive per-candidate comparison loop so a
+    # boilerplate/hot LSH bucket cannot trigger unbounded work.
+    max_candidates_per_query: int = 1_000
+
+    # orchestration.plagiarism_pipeline.PlagiarismPipeline
+    retrieval_limit_per_chunk: int = 10
 
 
 class Stage2Settings(BaseModel):

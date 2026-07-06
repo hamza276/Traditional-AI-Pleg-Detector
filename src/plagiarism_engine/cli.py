@@ -42,9 +42,13 @@ from typing import Any, Mapping
 import numpy as np
 
 from plagiarism_engine import __version__
+from plagiarism_engine.orchestration import PlagiarismPipeline, derive_document_id
 from plagiarism_engine.pipeline_runner import run_deterministic_pipeline
 from plagiarism_engine.settings import default_settings
 from plagiarism_engine.stage6_ml_fusion import StrictnessLevel
+
+_REAL_ENGINE_RUNNER_MODE = "real_pipeline"
+_DETERMINISTIC_ENGINE_RUNNER_MODE = "deterministic_cli_smoke"
 
 # ---------------------------------------------------------------------------
 # JSON serialisation helper
@@ -249,6 +253,18 @@ def _build_parser() -> argparse.ArgumentParser:
     )
 
     parser.add_argument(
+        "--engine",
+        default="deterministic",
+        choices=["deterministic", "real"],
+        help=(
+            "Detection engine to run. 'real' executes the production Stage "
+            "1-3 pipeline (retrieval, exact tiling, local alignment). "
+            "'deterministic' (default) runs the lexical heuristic smoke "
+            "runner used by the test suite."
+        ),
+    )
+
+    parser.add_argument(
         "--pretty",
         action="store_true",
         default=False,
@@ -303,11 +319,20 @@ def main(argv: list[str] | None = None) -> None:
     # --- run pipeline ------------------------------------------------------
     strictness = StrictnessLevel(args.strictness)
     try:
-        verdict = run_deterministic_pipeline(
-            suspicious_text=suspicious_text,
-            source_texts=source_texts,
-            strictness=strictness,
-        )
+        if args.engine == "real":
+            verdict = _run_real_pipeline(
+                suspicious_text=suspicious_text,
+                source_texts=source_texts,
+                strictness=strictness,
+            )
+            runner_mode = _REAL_ENGINE_RUNNER_MODE
+        else:
+            verdict = run_deterministic_pipeline(
+                suspicious_text=suspicious_text,
+                source_texts=source_texts,
+                strictness=strictness,
+            )
+            runner_mode = _DETERMINISTIC_ENGINE_RUNNER_MODE
     except Exception as exc:  # noqa: BLE001
         # Never let raw exception text leak file contents.
         _die(f"Pipeline error: {type(exc).__name__}.")
@@ -318,6 +343,7 @@ def main(argv: list[str] | None = None) -> None:
         suspicious_path=suspicious_path,
         source_paths=source_paths,
         strictness=args.strictness,
+        runner_mode=runner_mode,
     )
 
     indent = 2 if args.pretty else None
@@ -330,12 +356,38 @@ def main(argv: list[str] | None = None) -> None:
     _safe_write_output(json_str, out_path=out_path, overwrite=args.overwrite)
 
 
+def _run_real_pipeline(
+    *,
+    suspicious_text: str,
+    source_texts: list[str],
+    strictness: StrictnessLevel,
+) -> Any:
+    """Run the real Stage 1-3 pipeline over CLI-supplied file contents.
+
+    Document ids are content-addressed (SHA-256 based) and namespaced by role
+    so a suspicious file byte-identical to a source file never collides with
+    it in the retrieval index.
+    """
+
+    source_documents = {
+        f"cli-source:{derive_document_id(text)}": text for text in source_texts
+    }
+    pipeline = PlagiarismPipeline()
+    return pipeline.check(
+        suspicious_document_id=f"cli-suspicious:{derive_document_id(suspicious_text)}",
+        suspicious_text=suspicious_text,
+        source_documents=source_documents,
+        strictness=strictness,
+    )
+
+
 def _build_payload(
     *,
     verdict: Any,
     suspicious_path: pathlib.Path,
     source_paths: list[pathlib.Path],
     strictness: str,
+    runner_mode: str,
 ) -> dict[str, Any]:
     """Convert a PlagiarismVerdict into a flat, JSON-serialisable dict."""
 
@@ -398,7 +450,7 @@ def _build_payload(
         "top_attributions": attributions,
         # Diagnostics
         "diagnostics": {
-            "runner_mode": "deterministic_cli_smoke",
+            "runner_mode": runner_mode,
             "package_version": __version__,
             "strictness": strictness,
             "suspicious_file": suspicious_path.name,
