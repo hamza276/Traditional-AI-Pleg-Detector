@@ -43,6 +43,7 @@ import numpy as np
 
 from plagiarism_engine import __version__
 from plagiarism_engine.pipeline_runner import run_deterministic_pipeline
+from plagiarism_engine.settings import default_settings
 from plagiarism_engine.stage6_ml_fusion import StrictnessLevel
 
 # ---------------------------------------------------------------------------
@@ -116,7 +117,7 @@ def to_jsonable(value: object) -> object:
 # File I/O helpers
 # ---------------------------------------------------------------------------
 
-_DEFAULT_MAX_FILE_BYTES = 1_000_000
+_DEFAULT_MAX_FILE_BYTES = default_settings.cli.max_file_bytes
 
 
 def _safe_read_text(

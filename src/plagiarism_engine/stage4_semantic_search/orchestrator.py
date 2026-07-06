@@ -9,6 +9,8 @@ from typing import Iterable, Sequence
 import numpy as np
 from numpy.typing import NDArray
 
+from plagiarism_engine.settings import Stage4Settings, default_settings
+
 from .calibration import CalibratedVectorMatch, LanguagePairThresholdPolicy
 from .embedding_engine import (
     EmbeddingEngineResult,
@@ -120,10 +122,11 @@ class SemanticSearchOrchestrator:
         embedding_engine: VectorEmbeddingEngine | None = None,
         vector_index: LocalVectorIndex | None = None,
         threshold_policy: LanguagePairThresholdPolicy | None = None,
-        top_k: int = 5,
-        raw_prefetch_multiplier: int = 4,
+        top_k: int | None = None,
+        raw_prefetch_multiplier: int | None = None,
         min_raw_similarity: float | None = None,
-        max_segments_per_side: int = 20_000,
+        max_segments_per_side: int | None = None,
+        stage4_settings: Stage4Settings | None = None,
     ) -> None:
         """Create the Stage 4 pipeline synthesizer.
 
@@ -138,7 +141,20 @@ class SemanticSearchOrchestrator:
             min_raw_similarity: Optional raw score prefilter passed to the exact
                 vector sweep.
             max_segments_per_side: Safety cap after segmentation per scope.
+            stage4_settings: Optional settings override. Defaults to the
+                shared :data:`~plagiarism_engine.settings.default_settings`
+                Stage 4 group.
         """
+
+        resolved_settings = stage4_settings or default_settings.stage4
+        if top_k is None:
+            top_k = resolved_settings.top_k
+        if raw_prefetch_multiplier is None:
+            raw_prefetch_multiplier = resolved_settings.raw_prefetch_multiplier
+        if min_raw_similarity is None:
+            min_raw_similarity = resolved_settings.min_raw_similarity
+        if max_segments_per_side is None:
+            max_segments_per_side = resolved_settings.max_segments_per_side
 
         for name, value in {
             "top_k": top_k,

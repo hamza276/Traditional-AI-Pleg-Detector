@@ -1,0 +1,277 @@
+"""Centralized, env-overridable configuration for the plagiarism engine.
+
+This module is a pure relocation of default values that were previously
+hardcoded as constructor keyword defaults scattered across the six stage
+packages. No default value here differs from its historical hardcoded
+counterpart; only its storage location changed.
+
+Every setting is overridable via an environment variable using the prefix
+``PLAGENGINE_`` and the nested delimiter ``__``, e.g.::
+
+    PLAGENGINE_STAGE2__MIN_MATCH_LEN=12
+
+Stage classes source a parameter's default from a settings instance only
+when the caller omits that argument (or passes it as ``None``); an explicit
+non-``None`` argument always wins. Callers that need isolated overrides
+(e.g. tests) should construct a fresh ``PlagEngineSettings()`` -- which
+re-reads the environment -- and inject the relevant stage settings object
+into the target constructor, rather than mutating the shared
+``default_settings`` singleton in place.
+"""
+
+from __future__ import annotations
+
+from pydantic import BaseModel, Field
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Stage1Settings(BaseModel):
+    """Defaults for stage1_ingestion_retrieval components."""
+
+    # TextIngestor
+    normalization_version: str = "stage1.v1"
+
+    # UnicodeWordTokenizer
+    casefold: bool = False
+
+    # SlidingWindowChunker
+    chunk_size: int = 500
+    overlap: int = 100
+
+    # WinnowingFingerprinter (hash_seed is namespaced to avoid colliding
+    # with MinHashLSHRetriever.hash_seed below, which is an independent knob)
+    winnowing_hash_seed: int = 13
+    min_idf_weight: float = 0.0
+    default_idf_weight: float = 1.0
+
+    # MinHashLSHRetriever
+    num_perm: int = 128
+    threshold: float = 0.5
+    num_bands: int = 32
+    hash_seed: int = 13
+    namespace: str = "default"
+
+
+class Stage2Settings(BaseModel):
+    """Defaults for stage2_candidate_verification components."""
+
+    # RKRGSTEngine
+    min_match_len: int = 8
+    max_window_tokens: int = 128
+    max_sequence_tokens: int = 50_000
+    max_hash_bucket_size: int = 128
+    max_match_candidates_per_pass: int = 200_000
+    max_tiles: int = 50_000
+    base: int = 257
+
+    # BoundaryAwareChunkStitcher (max_window_tokens is namespaced to avoid
+    # colliding with RKRGSTEngine.max_window_tokens above, a distinct knob)
+    stitcher_max_chunks_per_stitch: int = 512
+    stitcher_max_window_tokens: int = 50_000
+
+    # StaticIDFWeighter
+    common_idf_threshold: float = 1.0
+    rare_idf_threshold: float = 3.0
+    decisive_fraction: float = 0.70
+    suppress_common_matches: bool = True
+    rare_decay: float = 1.0
+    mixed_decay: float = 0.985
+    common_decay: float = 0.90
+    unknown_decay: float = 0.95
+    min_structural_weight: float = 0.05
+
+    # VerificationComposer
+    max_candidates_per_pair: int = 1_000
+    max_window_pairs_per_pair: int = 256
+
+
+class Stage3Settings(BaseModel):
+    """Defaults for stage3_local_alignment components."""
+
+    # SubstitutionMatrix
+    exact_match_score: float = 2.0
+    mismatch_penalty: float = -1.0
+    allow_subword_similarity: bool = True
+    subword_jaccard_threshold: float = 0.45
+    soft_match_score: float = 1.0
+    symmetric: bool = True
+    casefold_subword: bool = True
+
+    # LocalAlignmentEngine
+    gap_open: float = -2.0
+    gap_extend: float = -0.5
+    max_dp_cells: int = 2_000_000
+    max_rolling_cells: int = 50_000_000
+    default_band_width: int = 64
+
+    # AnchorDrivenWindowBuilder (max_windows_per_pair is namespaced to avoid
+    # colliding with AlignmentOrchestrator.max_windows_per_pair below)
+    flank_ratio: float = 0.50
+    min_flank_tokens: int = 8
+    max_flank_tokens: int = 128
+    max_anchors_per_pair: int = 10_000
+    window_builder_max_windows_per_pair: int = 2_000
+
+    # SyntacticTreeDistanceEngine
+    max_exact_ted_nodes: int = 256
+    max_total_nodes: int = 100_000
+    use_structural_hash_for_fallback: bool = True
+
+    # AlignmentOrchestrator
+    trigger_syntax_min_alignment_similarity: float = 0.65
+    band_width: int | None = None
+    max_windows_per_pair: int = 1_000
+
+
+class Stage4Settings(BaseModel):
+    """Defaults for stage4_semantic_search components."""
+
+    # EmbeddingCacheKeyBuilder
+    cache_namespace: str = "plagiarism_engine:stage4:embedding"
+    cache_digest_algorithm: str = "sha256"
+
+    # DeterministicHashingEncoder
+    encoder_dimension: int = 384
+
+    # VectorEmbeddingEngine
+    model_id: str = "deterministic-hashing-encoder"
+    use_cache: bool = True
+    normalize_vectors: bool = True
+    max_items_per_batch: int = 64
+    max_total_chars_per_batch: int = 32_000
+    max_batch_tokens: int = 4_096
+
+    # LocalVectorIndex
+    vector_index_normalize_input: bool = True
+    max_matrix_cells: int = 50_000_000
+
+    # LanguagePairThresholdPolicy
+    calibration_default_scale: float = 1.0
+    calibration_default_bias: float = 0.0
+    calibration_default_threshold: float = 0.70
+    calibration_unknown_language_code: str = "und"
+    calibration_clamp_scores: bool = True
+
+    # MultiGranularFrameSplitter
+    segmentation_mode: str = "sentence"
+    sliding_window_tokens: int = 96
+    sliding_window_stride: int = 48
+    min_segment_tokens: int = 3
+    max_segments_per_scope: int = 10_000
+
+    # SemanticSearchOrchestrator
+    top_k: int = 5
+    raw_prefetch_multiplier: int = 4
+    min_raw_similarity: float | None = None
+    max_segments_per_side: int = 20_000
+
+
+class Stage5Settings(BaseModel):
+    """Defaults for stage5_stylometry ``StylometryConfig`` scalar fields."""
+
+    target_window_tokens: int = 300
+    window_stride_tokens: int = 150
+    min_window_tokens: int = 120
+    min_document_tokens: int = 500
+    anomaly_threshold: float = 3.5
+    high_anomaly_threshold: float = 5.0
+    min_covariance_windows: int = 12
+    covariance_regularization: float = 1e-3
+    min_feature_confidence: float = 0.50
+    author_match_threshold: float = 0.75
+
+
+_RULESET_DEFAULT_FEATURE_WEIGHTS: dict[str, float] = {
+    "stage1_max_lsh_similarity": 0.60,
+    "stage1_mean_lsh_similarity": 0.35,
+    "stage2_exact_tile_count": 0.45,
+    "stage2_exact_token_count": 0.70,
+    "stage2_weighted_exact_token_count": 0.80,
+    "stage2_max_tile_len": 0.55,
+    "stage2_suspicious_window_coverage": 1.35,
+    "stage2_source_window_coverage": 1.05,
+    "stage2_max_stage1_similarity": 0.60,
+    "stage3_max_alignment_similarity": 1.25,
+    "stage3_mean_alignment_similarity": 0.95,
+    "stage3_exact_match_count": 0.35,
+    "stage3_soft_match_count": 0.20,
+    "stage3_mean_gap_density": -0.25,
+    "stage3_mean_syntax_similarity": 0.45,
+    "stage4_calibrated_match_count": 0.30,
+    "stage4_max_raw_similarity": 0.75,
+    "stage4_mean_topk_calibrated_similarity": 1.20,
+    "stage4_semantic_coverage": 1.05,
+    "stage5_max_anomaly_score": 0.55,
+    "stage5_mean_anomaly_score": 0.35,
+    "stage5_anomalous_window_count": 0.35,
+    "stage5_author_match_confidence": -0.85,
+    "stage5_stylometry_excluded_token_ratio": 0.10,
+    "stage5_stylometry_feature_confidence_mean": -0.15,
+}
+
+
+class Stage6Settings(BaseModel):
+    """Defaults for stage6_ml_fusion components."""
+
+    # ExplanationMapper
+    max_reasons: int = 8
+
+    # FeatureAggregator
+    clip_out_of_range: bool = True
+
+    # RulesetFusionEngine
+    ruleset_bias: float = -2.20
+    ruleset_model_id: str = "stage6.ruleset_fusion.v1"
+    ruleset_default_feature_weight_fallback: float = 0.05
+    ruleset_default_feature_weights: dict[str, float] = Field(
+        default_factory=lambda: dict(_RULESET_DEFAULT_FEATURE_WEIGHTS)
+    )
+
+    # TreeEnsembleFusionEngine
+    tree_ensemble_bias: float = -2.00
+    tree_ensemble_model_id: str = "stage6.dummy_tree_ensemble.v1"
+
+
+class CLISettings(BaseModel):
+    """Defaults for the CLI entrypoint (cli.py)."""
+
+    max_file_bytes: int = 1_000_000
+
+
+class WebSettings(BaseModel):
+    """Defaults for the FastAPI web layer (web.py)."""
+
+    max_input_bytes: int = 1_000_000
+
+
+class PlagEngineSettings(BaseSettings):
+    """Root settings object aggregating every stage's configuration group.
+
+    Env vars use the ``PLAGENGINE_`` prefix and ``__`` nested delimiter, e.g.
+    ``PLAGENGINE_STAGE2__MIN_MATCH_LEN=12``.
+    """
+
+    model_config = SettingsConfigDict(
+        env_prefix="PLAGENGINE_",
+        env_nested_delimiter="__",
+        extra="ignore",
+    )
+
+    stage1: Stage1Settings = Field(default_factory=Stage1Settings)
+    stage2: Stage2Settings = Field(default_factory=Stage2Settings)
+    stage3: Stage3Settings = Field(default_factory=Stage3Settings)
+    stage4: Stage4Settings = Field(default_factory=Stage4Settings)
+    stage5: Stage5Settings = Field(default_factory=Stage5Settings)
+    stage6: Stage6Settings = Field(default_factory=Stage6Settings)
+    cli: CLISettings = Field(default_factory=CLISettings)
+    web: WebSettings = Field(default_factory=WebSettings)
+
+
+default_settings = PlagEngineSettings()
+"""Process-wide default settings instance, built once at import time.
+
+Do not mutate this instance's fields in place. Tests that need to observe an
+environment-variable override should construct a fresh
+``PlagEngineSettings()`` (which re-reads the environment) and inject the
+relevant stage settings object directly into the constructor under test.
+"""

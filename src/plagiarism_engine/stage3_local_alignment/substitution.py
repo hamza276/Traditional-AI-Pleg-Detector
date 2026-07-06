@@ -8,6 +8,8 @@ import math
 from types import MappingProxyType
 from typing import Mapping
 
+from plagiarism_engine.settings import Stage3Settings, default_settings
+
 
 @dataclass(frozen=True, slots=True)
 class SubstitutionDecision:
@@ -34,14 +36,15 @@ class SubstitutionMatrix:
         self,
         scores: Mapping[tuple[str, str], float] | None = None,
         *,
-        exact_match_score: float = 2.0,
-        mismatch_penalty: float = -1.0,
-        allow_subword_similarity: bool = True,
+        exact_match_score: float | None = None,
+        mismatch_penalty: float | None = None,
+        allow_subword_similarity: bool | None = None,
         subword_ngram_sizes: Iterable[int] = (3, 4),
-        subword_jaccard_threshold: float = 0.45,
-        soft_match_score: float = 1.0,
-        symmetric: bool = True,
-        casefold_subword: bool = True,
+        subword_jaccard_threshold: float | None = None,
+        soft_match_score: float | None = None,
+        symmetric: bool | None = None,
+        casefold_subword: bool | None = None,
+        stage3_settings: Stage3Settings | None = None,
     ) -> None:
         """Create a substitution matrix.
 
@@ -59,7 +62,28 @@ class SubstitutionMatrix:
             soft_match_score: Maximum scale used for fallback soft matches.
             symmetric: If true, explicit scores are looked up bidirectionally.
             casefold_subword: If true, Unicode casefold before subword n-grams.
+            stage3_settings: Optional settings override. Defaults to the
+                shared :data:`~plagiarism_engine.settings.default_settings`
+                Stage 3 group. Every argument above (except ``scores`` and
+                ``subword_ngram_sizes``) defaults to the matching attribute on
+                this settings group when omitted.
         """
+
+        resolved_settings = stage3_settings or default_settings.stage3
+        if exact_match_score is None:
+            exact_match_score = resolved_settings.exact_match_score
+        if mismatch_penalty is None:
+            mismatch_penalty = resolved_settings.mismatch_penalty
+        if allow_subword_similarity is None:
+            allow_subword_similarity = resolved_settings.allow_subword_similarity
+        if subword_jaccard_threshold is None:
+            subword_jaccard_threshold = resolved_settings.subword_jaccard_threshold
+        if soft_match_score is None:
+            soft_match_score = resolved_settings.soft_match_score
+        if symmetric is None:
+            symmetric = resolved_settings.symmetric
+        if casefold_subword is None:
+            casefold_subword = resolved_settings.casefold_subword
 
         numeric_values = {
             "exact_match_score": exact_match_score,

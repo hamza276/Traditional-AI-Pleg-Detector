@@ -25,6 +25,7 @@ from starlette.datastructures import UploadFile as StarletteUploadFile
 
 from plagiarism_engine import __version__
 from plagiarism_engine.pipeline_runner import run_deterministic_pipeline
+from plagiarism_engine.settings import default_settings
 from plagiarism_engine.stage6_ml_fusion import FeatureAggregator, StrictnessLevel
 
 
@@ -32,7 +33,7 @@ LOGGER = logging.getLogger(__name__)
 
 SERVICE_NAME: Final[str] = "plagiarism-engine"
 API_VERSION: Final[str] = "v1"
-DEFAULT_MAX_INPUT_BYTES: Final[int] = 1_000_000
+DEFAULT_MAX_INPUT_BYTES: Final[int] = default_settings.web.max_input_bytes
 MAX_INPUT_BYTES_ENV: Final[str] = "PLAGIARISM_ENGINE_MAX_INPUT_BYTES"
 MAX_REQUEST_BYTES_ENV: Final[str] = "PLAGIARISM_ENGINE_MAX_REQUEST_BYTES"
 STRICTNESS_VALUES: Final[tuple[str, str, str]] = ("lenient", "standard", "strict")

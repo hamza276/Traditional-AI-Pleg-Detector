@@ -6,6 +6,8 @@ from dataclasses import dataclass, field
 import math
 from typing import Sequence
 
+from plagiarism_engine.settings import Stage6Settings, default_settings
+
 from .calibration import CalibrationDecision, VerdictLabel
 from .feature_aggregation import FeatureStage
 from .ml_engine import FeatureAttribution
@@ -61,8 +63,26 @@ class VerdictExplanation:
 class ExplanationMapper:
     """Map model attributions into user-facing explanation reasons."""
 
-    def __init__(self, *, max_reasons: int = 8) -> None:
-        """Create an explanation mapper."""
+    def __init__(
+        self,
+        *,
+        max_reasons: int | None = None,
+        stage6_settings: Stage6Settings | None = None,
+    ) -> None:
+        """Create an explanation mapper.
+
+        Args:
+            max_reasons: Maximum number of reasons returned by
+                ``build_reasons``. Defaults to ``stage6_settings.max_reasons``
+                when omitted.
+            stage6_settings: Optional settings override. Defaults to the
+                shared :data:`~plagiarism_engine.settings.default_settings`
+                Stage 6 group.
+        """
+
+        resolved_settings = stage6_settings or default_settings.stage6
+        if max_reasons is None:
+            max_reasons = resolved_settings.max_reasons
 
         if not isinstance(max_reasons, int):
             raise TypeError("max_reasons must be an integer.")

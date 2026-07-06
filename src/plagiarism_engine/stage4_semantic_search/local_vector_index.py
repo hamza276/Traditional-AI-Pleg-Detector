@@ -9,6 +9,8 @@ import math
 import numpy as np
 from numpy.typing import NDArray
 
+from plagiarism_engine.settings import Stage4Settings, default_settings
+
 
 Float32Matrix = NDArray[np.float32]
 
@@ -41,8 +43,9 @@ class LocalVectorIndex:
         self,
         *,
         index_type: VectorIndexType = VectorIndexType.NUMPY_EXACT,
-        normalize_input: bool = True,
-        max_matrix_cells: int = 50_000_000,
+        normalize_input: bool | None = None,
+        max_matrix_cells: int | None = None,
+        stage4_settings: Stage4Settings | None = None,
     ) -> None:
         """Create a local vector index.
 
@@ -51,7 +54,16 @@ class LocalVectorIndex:
                 avoid implicit third-party ANN behavior in the local layer.
             normalize_input: L2-normalize vectors before dot products.
             max_matrix_cells: Safety cap for query_count * candidate_count.
+            stage4_settings: Optional settings override. Defaults to the
+                shared :data:`~plagiarism_engine.settings.default_settings`
+                Stage 4 group.
         """
+
+        resolved_settings = stage4_settings or default_settings.stage4
+        if normalize_input is None:
+            normalize_input = resolved_settings.vector_index_normalize_input
+        if max_matrix_cells is None:
+            max_matrix_cells = resolved_settings.max_matrix_cells
 
         if not isinstance(index_type, VectorIndexType):
             index_type = VectorIndexType(index_type)

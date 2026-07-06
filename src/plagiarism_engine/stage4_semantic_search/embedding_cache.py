@@ -9,6 +9,8 @@ from typing import Mapping, Protocol, Sequence, runtime_checkable
 import numpy as np
 from numpy.typing import NDArray
 
+from plagiarism_engine.settings import Stage4Settings, default_settings
+
 
 Float32Vector = NDArray[np.float32]
 
@@ -24,15 +26,28 @@ class EmbeddingCacheKeyBuilder:
     def __init__(
         self,
         *,
-        namespace: str = "plagiarism_engine:stage4:embedding",
-        digest_algorithm: str = "sha256",
+        namespace: str | None = None,
+        digest_algorithm: str | None = None,
+        stage4_settings: Stage4Settings | None = None,
     ) -> None:
         """Create a cache-key builder.
 
         Args:
-            namespace: Prefix used for all generated cache keys.
+            namespace: Prefix used for all generated cache keys. Defaults to
+                ``stage4_settings.cache_namespace`` when omitted.
             digest_algorithm: Any algorithm accepted by ``hashlib.new``.
+                Defaults to ``stage4_settings.cache_digest_algorithm`` when
+                omitted.
+            stage4_settings: Optional settings override. Defaults to the
+                shared :data:`~plagiarism_engine.settings.default_settings`
+                Stage 4 group.
         """
+
+        resolved_settings = stage4_settings or default_settings.stage4
+        if namespace is None:
+            namespace = resolved_settings.cache_namespace
+        if digest_algorithm is None:
+            digest_algorithm = resolved_settings.cache_digest_algorithm
 
         if not isinstance(namespace, str) or not namespace.strip():
             raise ValueError("namespace must be a non-empty string.")

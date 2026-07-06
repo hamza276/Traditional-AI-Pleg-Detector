@@ -7,6 +7,7 @@ from dataclasses import dataclass
 import math
 from typing import Iterable, Mapping, Protocol, Sequence, runtime_checkable
 
+from plagiarism_engine.settings import Stage2Settings, default_settings
 from plagiarism_engine.stage1_ingestion_retrieval.tokenizer_chunker import TextChunk
 
 from .chunk_stitcher import BoundaryAwareChunkStitcher, StitchedTokenWindow
@@ -94,8 +95,9 @@ class VerificationComposer:
         stitcher: BoundaryAwareChunkStitcher | None = None,
         rkr_gst_engine: RKRGSTEngine | None = None,
         idf_weighter: StaticIDFWeighter | None = None,
-        max_candidates_per_pair: int = 1_000,
-        max_window_pairs_per_pair: int = 256,
+        max_candidates_per_pair: int | None = None,
+        max_window_pairs_per_pair: int | None = None,
+        stage2_settings: Stage2Settings | None = None,
     ) -> None:
         """Create the composer.
 
@@ -106,10 +108,18 @@ class VerificationComposer:
             idf_weighter: Optional custom IDF annotator.
             max_candidates_per_pair: Candidate cap per document pair.
             max_window_pairs_per_pair: RKR-GST comparison cap per document pair.
+            stage2_settings: Optional settings override. Defaults to the
+                shared :data:`~plagiarism_engine.settings.default_settings`
+                Stage 2 group.
         """
 
         if not isinstance(chunk_provider, ChunkProvider):
             raise TypeError("chunk_provider must implement ChunkProvider.")
+        resolved_settings = stage2_settings or default_settings.stage2
+        if max_candidates_per_pair is None:
+            max_candidates_per_pair = resolved_settings.max_candidates_per_pair
+        if max_window_pairs_per_pair is None:
+            max_window_pairs_per_pair = resolved_settings.max_window_pairs_per_pair
         for name, value in {
             "max_candidates_per_pair": max_candidates_per_pair,
             "max_window_pairs_per_pair": max_window_pairs_per_pair,

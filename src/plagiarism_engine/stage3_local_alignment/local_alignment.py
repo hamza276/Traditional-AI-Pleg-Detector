@@ -9,6 +9,8 @@ from typing import Sequence
 
 import numpy as np
 
+from plagiarism_engine.settings import Stage3Settings, default_settings
+
 from .substitution import SubstitutionDecision, SubstitutionMatrix
 
 
@@ -127,11 +129,12 @@ class LocalAlignmentEngine:
         self,
         *,
         substitution_matrix: SubstitutionMatrix | None = None,
-        gap_open: float = -2.0,
-        gap_extend: float = -0.5,
-        max_dp_cells: int = 2_000_000,
-        max_rolling_cells: int = 50_000_000,
-        default_band_width: int = 64,
+        gap_open: float | None = None,
+        gap_extend: float | None = None,
+        max_dp_cells: int | None = None,
+        max_rolling_cells: int | None = None,
+        default_band_width: int | None = None,
+        stage3_settings: Stage3Settings | None = None,
     ) -> None:
         """Create the alignment engine.
 
@@ -145,7 +148,23 @@ class LocalAlignmentEngine:
             max_rolling_cells: Maximum score-only cells allowed in rolling mode.
             default_band_width: Band radius used by ``smith_waterman_banded``
                 when no band width is supplied.
+            stage3_settings: Optional settings override. Defaults to the
+                shared :data:`~plagiarism_engine.settings.default_settings`
+                Stage 3 group. Every numeric argument above defaults to the
+                matching attribute on this settings group when omitted.
         """
+
+        resolved_settings = stage3_settings or default_settings.stage3
+        if gap_open is None:
+            gap_open = resolved_settings.gap_open
+        if gap_extend is None:
+            gap_extend = resolved_settings.gap_extend
+        if max_dp_cells is None:
+            max_dp_cells = resolved_settings.max_dp_cells
+        if max_rolling_cells is None:
+            max_rolling_cells = resolved_settings.max_rolling_cells
+        if default_band_width is None:
+            default_band_width = resolved_settings.default_band_width
 
         for name, value in {"gap_open": gap_open, "gap_extend": gap_extend}.items():
             if not isinstance(value, (int, float)):

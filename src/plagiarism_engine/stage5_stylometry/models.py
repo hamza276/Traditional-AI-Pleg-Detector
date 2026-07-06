@@ -2,13 +2,15 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import InitVar, dataclass, field
 from enum import Enum
 import math
 from typing import Mapping
 
 import numpy as np
 from numpy.typing import NDArray
+
+from plagiarism_engine.settings import Stage5Settings, default_settings
 
 
 FloatVector = NDArray[np.float32]
@@ -78,10 +80,10 @@ class AnomalySeverity(str, Enum):
 class StylometryConfig:
     """Top-level Stage 5 configuration."""
 
-    target_window_tokens: int = 300
-    window_stride_tokens: int = 150
-    min_window_tokens: int = 120
-    min_document_tokens: int = 500
+    target_window_tokens: int | None = None
+    window_stride_tokens: int | None = None
+    min_window_tokens: int | None = None
+    min_document_tokens: int | None = None
     include_domains: tuple[StyleDomain, ...] = (StyleDomain.PROSE,)
     exclude_domains: tuple[StyleDomain, ...] = (
         StyleDomain.CODE,
@@ -103,14 +105,31 @@ class StylometryConfig:
         FeatureGroup.POS_NGRAM,
     )
     distance_metric: DistanceMetric = DistanceMetric.HYBRID_WEIGHTED
-    anomaly_threshold: float = 3.5
-    high_anomaly_threshold: float = 5.0
-    min_covariance_windows: int = 12
-    covariance_regularization: float = 1e-3
-    min_feature_confidence: float = 0.50
-    author_match_threshold: float = 0.75
+    anomaly_threshold: float | None = None
+    high_anomaly_threshold: float | None = None
+    min_covariance_windows: int | None = None
+    covariance_regularization: float | None = None
+    min_feature_confidence: float | None = None
+    author_match_threshold: float | None = None
+    stage5_settings: InitVar[Stage5Settings | None] = None
 
-    def __post_init__(self) -> None:
+    def __post_init__(self, stage5_settings: Stage5Settings | None = None) -> None:
+        resolved_settings = stage5_settings or default_settings.stage5
+        for name in (
+            "target_window_tokens",
+            "window_stride_tokens",
+            "min_window_tokens",
+            "min_document_tokens",
+            "anomaly_threshold",
+            "high_anomaly_threshold",
+            "min_covariance_windows",
+            "covariance_regularization",
+            "min_feature_confidence",
+            "author_match_threshold",
+        ):
+            if getattr(self, name) is None:
+                object.__setattr__(self, name, getattr(resolved_settings, name))
+
         for name in (
             "target_window_tokens",
             "window_stride_tokens",

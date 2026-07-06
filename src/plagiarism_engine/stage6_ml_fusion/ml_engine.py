@@ -8,6 +8,8 @@ from typing import Mapping, Protocol, runtime_checkable
 
 import numpy as np
 
+from plagiarism_engine.settings import Stage6Settings, default_settings
+
 from .feature_aggregation import (
     AggregatedFeatureVector,
     FeatureStage,
@@ -87,10 +89,33 @@ class RulesetFusionEngine:
         *,
         schema: FusionFeatureSchema | None = None,
         feature_weights: Mapping[str, float] | None = None,
-        bias: float = -2.20,
-        model_id: str = "stage6.ruleset_fusion.v1",
+        bias: float | None = None,
+        model_id: str | None = None,
+        stage6_settings: Stage6Settings | None = None,
     ) -> None:
-        """Create a deterministic weighted-sum fusion engine."""
+        """Create a deterministic weighted-sum fusion engine.
+
+        Args:
+            schema: Ordered Stage 6 schema, or ``None`` to accept any schema.
+            feature_weights: Optional explicit per-feature weight overrides.
+                Feature names absent here fall back to
+                ``stage6_settings.ruleset_default_feature_weights``, and
+                names absent from that mapping fall back to
+                ``stage6_settings.ruleset_default_feature_weight_fallback``.
+            bias: Fixed additive bias applied before the sigmoid. Defaults to
+                ``stage6_settings.ruleset_bias`` when omitted.
+            model_id: Stable model identifier. Defaults to
+                ``stage6_settings.ruleset_model_id`` when omitted.
+            stage6_settings: Optional settings override. Defaults to the
+                shared :data:`~plagiarism_engine.settings.default_settings`
+                Stage 6 group.
+        """
+
+        resolved_settings = stage6_settings or default_settings.stage6
+        if bias is None:
+            bias = resolved_settings.ruleset_bias
+        if model_id is None:
+            model_id = resolved_settings.ruleset_model_id
 
         if schema is not None and not isinstance(schema, FusionFeatureSchema):
             raise TypeError("schema must be FusionFeatureSchema or None.")
@@ -104,6 +129,10 @@ class RulesetFusionEngine:
         self._feature_weights = dict(feature_weights or {})
         self._bias = float(bias)
         self._model_id = model_id
+        self._default_feature_weights = resolved_settings.ruleset_default_feature_weights
+        self._default_feature_weight_fallback = (
+            resolved_settings.ruleset_default_feature_weight_fallback
+        )
 
     @property
     def model_id(self) -> str:
@@ -169,34 +198,10 @@ class RulesetFusionEngine:
             if not math.isfinite(weight):
                 raise ValueError(f"feature weight for {feature_name!r} is non-finite.")
             return weight
-        defaults: dict[str, float] = {
-            "stage1_max_lsh_similarity": 0.60,
-            "stage1_mean_lsh_similarity": 0.35,
-            "stage2_exact_tile_count": 0.45,
-            "stage2_exact_token_count": 0.70,
-            "stage2_weighted_exact_token_count": 0.80,
-            "stage2_max_tile_len": 0.55,
-            "stage2_suspicious_window_coverage": 1.35,
-            "stage2_source_window_coverage": 1.05,
-            "stage2_max_stage1_similarity": 0.60,
-            "stage3_max_alignment_similarity": 1.25,
-            "stage3_mean_alignment_similarity": 0.95,
-            "stage3_exact_match_count": 0.35,
-            "stage3_soft_match_count": 0.20,
-            "stage3_mean_gap_density": -0.25,
-            "stage3_mean_syntax_similarity": 0.45,
-            "stage4_calibrated_match_count": 0.30,
-            "stage4_max_raw_similarity": 0.75,
-            "stage4_mean_topk_calibrated_similarity": 1.20,
-            "stage4_semantic_coverage": 1.05,
-            "stage5_max_anomaly_score": 0.55,
-            "stage5_mean_anomaly_score": 0.35,
-            "stage5_anomalous_window_count": 0.35,
-            "stage5_author_match_confidence": -0.85,
-            "stage5_stylometry_excluded_token_ratio": 0.10,
-            "stage5_stylometry_feature_confidence_mean": -0.15,
-        }
-        return defaults.get(feature_name, 0.05)
+        return self._default_feature_weights.get(
+            feature_name,
+            self._default_feature_weight_fallback,
+        )
 
     @staticmethod
     def _normalize_feature(feature_name: str, value: float) -> float:
@@ -229,9 +234,16 @@ class TreeEnsembleFusionEngine(RulesetFusionEngine):
     shape for later replacement by XGBoost/LightGBM/CatBoost adapters.
     """
 
-    def __init__(self, *, schema: FusionFeatureSchema | None = None) -> None:
+    def __init__(
+        self,
+        *,
+        schema: FusionFeatureSchema | None = None,
+        stage6_settings: Stage6Settings | None = None,
+    ) -> None:
+        resolved_settings = stage6_settings or default_settings.stage6
         super().__init__(
             schema=schema,
-            bias=-2.00,
-            model_id="stage6.dummy_tree_ensemble.v1",
+            bias=resolved_settings.tree_ensemble_bias,
+            model_id=resolved_settings.tree_ensemble_model_id,
+            stage6_settings=stage6_settings,
         )

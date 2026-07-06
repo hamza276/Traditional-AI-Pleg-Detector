@@ -7,6 +7,8 @@ from typing import Sequence
 
 import regex
 
+from plagiarism_engine.settings import Stage1Settings, default_settings
+
 
 @dataclass(frozen=True, slots=True)
 class TokenSpan:
@@ -62,18 +64,32 @@ class UnicodeWordTokenizer:
 
     DEFAULT_PATTERN = r"\b[\p{L}\p{M}\p{N}_]+(?:['\u2019][\p{L}\p{M}\p{N}_]+)*\b"
 
-    def __init__(self, pattern: str | None = None, *, casefold: bool = False) -> None:
+    def __init__(
+        self,
+        pattern: str | None = None,
+        *,
+        casefold: bool | None = None,
+        stage1_settings: Stage1Settings | None = None,
+    ) -> None:
         """Create a tokenizer.
 
         Args:
             pattern: Optional regex pattern. If omitted, the default
                 Unicode-aware word pattern is used.
             casefold: If true, apply Unicode case folding to emitted tokens.
+                Defaults to ``stage1_settings.casefold`` when omitted.
+            stage1_settings: Optional settings override. Defaults to the
+                shared :data:`~plagiarism_engine.settings.default_settings`
+                Stage 1 group.
 
         Raises:
             TypeError: If ``pattern`` is not a string.
             ValueError: If the pattern is empty or cannot be compiled.
         """
+
+        resolved_settings = stage1_settings or default_settings.stage1
+        if casefold is None:
+            casefold = resolved_settings.casefold
 
         selected_pattern = pattern or self.DEFAULT_PATTERN
         if not isinstance(selected_pattern, str):
@@ -132,18 +148,35 @@ class SlidingWindowChunker:
     localized document chunks rather than whole documents.
     """
 
-    def __init__(self, *, chunk_size: int = 500, overlap: int = 100) -> None:
+    def __init__(
+        self,
+        *,
+        chunk_size: int | None = None,
+        overlap: int | None = None,
+        stage1_settings: Stage1Settings | None = None,
+    ) -> None:
         """Create a sliding-window token chunker.
 
         Args:
-            chunk_size: Maximum number of tokens per chunk.
-            overlap: Number of tokens shared by adjacent chunks.
+            chunk_size: Maximum number of tokens per chunk. Defaults to
+                ``stage1_settings.chunk_size`` when omitted.
+            overlap: Number of tokens shared by adjacent chunks. Defaults to
+                ``stage1_settings.overlap`` when omitted.
+            stage1_settings: Optional settings override. Defaults to the
+                shared :data:`~plagiarism_engine.settings.default_settings`
+                Stage 1 group.
 
         Raises:
             TypeError: If parameters are not integers.
             ValueError: If ``chunk_size <= 0`` or
                 ``overlap < 0`` or ``overlap >= chunk_size``.
         """
+
+        resolved_settings = stage1_settings or default_settings.stage1
+        if chunk_size is None:
+            chunk_size = resolved_settings.chunk_size
+        if overlap is None:
+            overlap = resolved_settings.overlap
 
         if not isinstance(chunk_size, int):
             raise TypeError("chunk_size must be an integer.")

@@ -10,6 +10,8 @@ from typing import Iterable, Mapping, Protocol, Sequence, runtime_checkable
 
 import mmh3
 
+from plagiarism_engine.settings import Stage1Settings, default_settings
+
 from .tokenizer_chunker import TextChunk
 
 
@@ -255,28 +257,49 @@ class MinHashLSHRetriever:
         self,
         *,
         storage_backend: StorageBackend,
-        num_perm: int = 128,
-        threshold: float = 0.5,
-        num_bands: int = 32,
-        hash_seed: int = 13,
-        namespace: str = "default",
+        num_perm: int | None = None,
+        threshold: float | None = None,
+        num_bands: int | None = None,
+        hash_seed: int | None = None,
+        namespace: str | None = None,
+        stage1_settings: Stage1Settings | None = None,
     ) -> None:
         """Create a chunk-level MinHash LSH retriever.
 
         Args:
             storage_backend: Injected persistence backend.
-            num_perm: Number of MinHash permutations.
+            num_perm: Number of MinHash permutations. Defaults to
+                ``stage1_settings.num_perm`` when omitted.
             threshold: Minimum estimated Jaccard similarity returned by
-                ``query``.
+                ``query``. Defaults to ``stage1_settings.threshold`` when
+                omitted.
             num_bands: Number of LSH bands. ``num_perm`` must be divisible by
-                this value.
-            hash_seed: Fixed seed for MinHash and bucket hashing.
+                this value. Defaults to ``stage1_settings.num_bands`` when
+                omitted.
+            hash_seed: Fixed seed for MinHash and bucket hashing. Defaults to
+                ``stage1_settings.hash_seed`` when omitted.
             namespace: Logical namespace included in Redis-ready bucket keys.
+                Defaults to ``stage1_settings.namespace`` when omitted.
+            stage1_settings: Optional settings override. Defaults to the
+                shared :data:`~plagiarism_engine.settings.default_settings`
+                Stage 1 group.
 
         Raises:
             TypeError: If parameters have invalid types.
             ValueError: If numeric parameters are outside accepted ranges.
         """
+
+        resolved_settings = stage1_settings or default_settings.stage1
+        if num_perm is None:
+            num_perm = resolved_settings.num_perm
+        if threshold is None:
+            threshold = resolved_settings.threshold
+        if num_bands is None:
+            num_bands = resolved_settings.num_bands
+        if hash_seed is None:
+            hash_seed = resolved_settings.hash_seed
+        if namespace is None:
+            namespace = resolved_settings.namespace
 
         if not isinstance(storage_backend, StorageBackend):
             raise TypeError("storage_backend must implement StorageBackend.")

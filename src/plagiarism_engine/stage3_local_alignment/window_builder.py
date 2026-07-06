@@ -13,6 +13,8 @@ from enum import StrEnum
 import math
 from typing import Iterable, Mapping, Protocol, runtime_checkable
 
+from plagiarism_engine.settings import Stage3Settings, default_settings
+
 
 @runtime_checkable
 class ExactTileLike(Protocol):
@@ -144,11 +146,12 @@ class AnchorDrivenWindowBuilder:
     def __init__(
         self,
         *,
-        flank_ratio: float = 0.50,
-        min_flank_tokens: int = 8,
-        max_flank_tokens: int = 128,
-        max_anchors_per_pair: int = 10_000,
-        max_windows_per_pair: int = 2_000,
+        flank_ratio: float | None = None,
+        min_flank_tokens: int | None = None,
+        max_flank_tokens: int | None = None,
+        max_anchors_per_pair: int | None = None,
+        max_windows_per_pair: int | None = None,
+        stage3_settings: Stage3Settings | None = None,
     ) -> None:
         """Create the window builder.
 
@@ -159,7 +162,25 @@ class AnchorDrivenWindowBuilder:
             max_flank_tokens: Upper clamp for computed padding.
             max_anchors_per_pair: Safety cap for anchors per document pair.
             max_windows_per_pair: Safety cap for emitted windows per pair.
+            stage3_settings: Optional settings override. Defaults to the
+                shared :data:`~plagiarism_engine.settings.default_settings`
+                Stage 3 group. ``max_windows_per_pair`` defaults to
+                ``stage3_settings.window_builder_max_windows_per_pair``; all
+                other arguments above default to the matching attribute on
+                this settings group when omitted.
         """
+
+        resolved_settings = stage3_settings or default_settings.stage3
+        if flank_ratio is None:
+            flank_ratio = resolved_settings.flank_ratio
+        if min_flank_tokens is None:
+            min_flank_tokens = resolved_settings.min_flank_tokens
+        if max_flank_tokens is None:
+            max_flank_tokens = resolved_settings.max_flank_tokens
+        if max_anchors_per_pair is None:
+            max_anchors_per_pair = resolved_settings.max_anchors_per_pair
+        if max_windows_per_pair is None:
+            max_windows_per_pair = resolved_settings.window_builder_max_windows_per_pair
 
         if not isinstance(flank_ratio, (int, float)):
             raise TypeError("flank_ratio must be numeric.")
