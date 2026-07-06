@@ -39,7 +39,9 @@ def test_json_scan_returns_stage6_shaped_response() -> None:
     assert response.status_code == 200
     payload = response.json()
     assert payload["strictness"] == "standard"
-    assert payload["diagnostics"]["runner_mode"] == "deterministic_cli_smoke"
+    # Real Stage 1-3 pipeline runs by default (see test_web_real_engine.py for
+    # the deterministic "engine": "deterministic" smoke opt-in).
+    assert payload["diagnostics"]["runner_mode"] == "real_pipeline"
     assert payload["diagnostics"]["feature_count"] == 29
     assert len(payload["feature_vector"]) == 29
     assert 0.0 <= payload["probability"] <= 1.0
@@ -164,13 +166,18 @@ def test_multipart_payload_size_limit_returns_413() -> None:
 
 
 def test_runtime_exceptions_are_obfuscated(monkeypatch: object, caplog: object) -> None:
+    """A raised exception on the default (real pipeline) path must still be
+    obfuscated into a generic 500 without leaking document text or logs."""
     client = TestClient(web.app, raise_server_exceptions=False)
     secret_text = "secret suspicious document body"
 
     def broken_runner(**_kwargs: object) -> object:
         raise RuntimeError(f"pipeline failed while processing {secret_text}")
 
-    monkeypatch.setattr(web, "run_deterministic_pipeline", broken_runner)
+    # The real pipeline is the default path as of this request (no "engine"
+    # field), so it -- not run_deterministic_pipeline -- is what must be
+    # patched for this request to actually exercise the failure path.
+    monkeypatch.setattr(web, "_run_real_pipeline", broken_runner)
 
     response = client.post(
         "/api/v1/scan",

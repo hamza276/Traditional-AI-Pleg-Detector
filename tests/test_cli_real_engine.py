@@ -1,8 +1,9 @@
-"""Tests for the CLI --engine flag that selects the real Stage 1-3 pipeline.
+"""Tests for the CLI --engine/--smoke flags that select the detection engine.
 
-These are separate from ``test_cli_runner.py`` so the pre-existing file (and
-its fixed, enumerated coverage list) is never touched; the default
-``--engine`` behavior it exercises is unaffected by these additions.
+The real Stage 1-3 pipeline (retrieval, exact tiling, local alignment) is the
+default as of the CLI/web default-flip change; ``--smoke`` (or
+``--engine deterministic``) opts into the deterministic token-Jaccard smoke
+runner used elsewhere by the test suite.
 """
 
 from __future__ import annotations
@@ -50,7 +51,36 @@ def test_engine_real_produces_real_pipeline_runner_mode(tmp_path: Path) -> None:
     assert payload["verdict"] in {"clear", "low", "moderate", "high", "critical"}
 
 
-def test_engine_default_still_uses_deterministic_runner_mode(tmp_path: Path) -> None:
+def test_default_invocation_now_runs_real_pipeline_with_real_evidence(tmp_path: Path) -> None:
+    """No --engine/--smoke flag: the real Stage 1-3 pipeline is now the default.
+
+    An exact-copy suspicious-vs-source pair must produce a high verdict built
+    from genuine Stage 2 exact-tiling and Stage 3 alignment evidence -- never
+    the Stage 4/5 keys that only ``run_deterministic_pipeline``'s heuristic
+    placeholders emit.
+    """
+    content = "the quick brown fox jumps over the lazy dog " * 10
+    suspicious = _make_text_file(tmp_path / "suspicious.txt", content)
+    source = _make_text_file(tmp_path / "source.txt", content)
+
+    result = _run_cli("--suspicious", str(suspicious), "--sources", str(source))
+
+    assert result.returncode == 0, result.stderr
+    payload = json.loads(result.stdout)
+    assert payload["diagnostics"]["runner_mode"] == "real_pipeline"
+    assert payload["verdict"] in {"high", "critical"}
+    assert payload["probability"] > 0.9
+
+    raw_features = payload["raw_features"]
+    assert any(key.startswith("stage2_") for key in raw_features)
+    assert any(key.startswith("stage3_") for key in raw_features)
+    assert not any(
+        key.startswith("stage4_") or key.startswith("stage5_") for key in raw_features
+    )
+
+
+def test_smoke_flag_still_uses_deterministic_runner_mode(tmp_path: Path) -> None:
+    """--smoke remains a backward-compatible opt-in to the deterministic path."""
     suspicious = _make_text_file(
         tmp_path / "suspicious.txt",
         _SUSPICIOUS_FIXTURE.read_text(encoding="utf-8"),
@@ -60,7 +90,11 @@ def test_engine_default_still_uses_deterministic_runner_mode(tmp_path: Path) -> 
         _SOURCE_FIXTURE.read_text(encoding="utf-8"),
     )
 
-    result = _run_cli("--suspicious", str(suspicious), "--sources", str(source))
+    result = _run_cli(
+        "--suspicious", str(suspicious),
+        "--sources", str(source),
+        "--smoke",
+    )
 
     assert result.returncode == 0, result.stderr
     payload = json.loads(result.stdout)

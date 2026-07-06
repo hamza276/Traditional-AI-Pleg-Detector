@@ -1,4 +1,9 @@
-r"""Command-line entrypoint for the plagiarism engine smoke runner.
+r"""Command-line entrypoint for the plagiarism engine.
+
+By default this runs the real Stage 1-3 pipeline (MinHash LSH retrieval,
+RKR-GST exact tiling, Smith-Waterman local alignment) over the suspicious
+document against the supplied source documents.  Pass ``--smoke`` to fall
+back to the deterministic token-Jaccard smoke runner used by the test suite.
 
 Usage
 -----
@@ -207,9 +212,11 @@ def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="plagiarism-engine",
         description=(
-            "Deterministic CLI smoke runner for the plagiarism detection engine.\n"
-            "Reads local text files, computes heuristic features, and emits a\n"
-            "JSON PlagiarismVerdict via Stage 6 fusion.  No network or GPU needed."
+            "CLI for the plagiarism detection engine.  Reads local text files\n"
+            "and emits a JSON PlagiarismVerdict via Stage 6 fusion.  By default\n"
+            "runs the real Stage 1-3 pipeline (retrieval, exact tiling, local\n"
+            "alignment); pass --smoke for the deterministic heuristic runner.\n"
+            "No network or GPU needed either way."
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
@@ -254,13 +261,23 @@ def _build_parser() -> argparse.ArgumentParser:
 
     parser.add_argument(
         "--engine",
-        default="deterministic",
+        default=None,
         choices=["deterministic", "real"],
         help=(
-            "Detection engine to run. 'real' executes the production Stage "
-            "1-3 pipeline (retrieval, exact tiling, local alignment). "
-            "'deterministic' (default) runs the lexical heuristic smoke "
-            "runner used by the test suite."
+            "Detection engine to run. 'real' (default) executes the "
+            "production Stage 1-3 pipeline (retrieval, exact tiling, local "
+            "alignment). 'deterministic' runs the lexical heuristic smoke "
+            "runner used by the test suite; equivalent to --smoke."
+        ),
+    )
+
+    parser.add_argument(
+        "--smoke",
+        action="store_true",
+        default=False,
+        help=(
+            "Shorthand for --engine deterministic: run the lexical "
+            "heuristic smoke runner instead of the real pipeline."
         ),
     )
 
@@ -316,10 +333,22 @@ def main(argv: list[str] | None = None) -> None:
         _safe_read_text(p, max_bytes=max_bytes) for p in source_paths
     ]
 
+    # --- resolve engine choice ----------------------------------------------
+    # --engine, when explicitly passed, always wins. --smoke is shorthand for
+    # --engine deterministic. With neither passed, the real pipeline runs.
+    if args.engine is not None and args.smoke and args.engine != "deterministic":
+        _die("--smoke conflicts with --engine real; pass only one.")
+    if args.engine is not None:
+        engine_choice = args.engine
+    elif args.smoke:
+        engine_choice = "deterministic"
+    else:
+        engine_choice = "real"
+
     # --- run pipeline ------------------------------------------------------
     strictness = StrictnessLevel(args.strictness)
     try:
-        if args.engine == "real":
+        if engine_choice == "real":
             verdict = _run_real_pipeline(
                 suspicious_text=suspicious_text,
                 source_texts=source_texts,

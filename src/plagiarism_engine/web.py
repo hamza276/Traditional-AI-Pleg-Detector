@@ -1,10 +1,13 @@
-"""Secure FastAPI wrapper for the deterministic plagiarism engine.
+"""Secure FastAPI wrapper for the plagiarism engine.
 
-The web layer intentionally remains a transport adapter around
-``pipeline_runner.run_deterministic_pipeline``.  It performs request
-validation, size enforcement, safe file decoding, non-blocking execution, and
-sanitised response shaping without altering the core pipeline or CLI
-contracts.
+By default the scan endpoint runs the real Stage 1-3 pipeline
+(``orchestration.PlagiarismPipeline``: MinHash LSH retrieval, RKR-GST exact
+tiling, Smith-Waterman local alignment).  Passing ``"engine": "deterministic"``
+(or the multipart ``engine`` field) opts into the deterministic token-Jaccard
+smoke path (``pipeline_runner.run_deterministic_pipeline``) instead.  The web
+layer remains a thin transport adapter either way: request validation, size
+enforcement, safe file decoding, non-blocking execution, and sanitised
+response shaping, without altering either pipeline's contract.
 """
 
 from __future__ import annotations
@@ -84,7 +87,7 @@ class ScanJSONRequest(BaseModel):
     suspicious_text: str = Field(min_length=1)
     source_texts: list[str] = Field(min_length=1)
     strictness: StrictnessLiteral = "standard"
-    engine: EngineLiteral = "deterministic"
+    engine: EngineLiteral = "real"
 
 
 class AttributionResponse(BaseModel):
@@ -365,7 +368,7 @@ async def _parse_multipart_scan(
     suspicious_upload = form.get("suspicious_file")
     source_uploads = form.getlist("source_files")
     strictness_value = form.get("strictness", "standard")
-    engine_value = form.get("engine", "deterministic")
+    engine_value = form.get("engine", "real")
 
     if not isinstance(suspicious_upload, StarletteUploadFile):
         raise HTTPException(

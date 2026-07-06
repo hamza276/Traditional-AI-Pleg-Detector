@@ -1,7 +1,8 @@
-"""Tests for the web `engine` selector that opts into the real Stage 1-3 pipeline.
+"""Tests for the web `engine` selector that chooses the detection engine.
 
-Separate from ``test_web.py`` so the pre-existing file is never touched; the
-default ``engine`` behavior it exercises is unaffected by these additions.
+The real Stage 1-3 pipeline (retrieval, exact tiling, local alignment) is the
+default as of the CLI/web default-flip change; ``"engine": "deterministic"``
+opts into the deterministic token-Jaccard smoke path instead.
 """
 
 from __future__ import annotations
@@ -31,7 +32,42 @@ def test_json_scan_engine_real_produces_real_pipeline_runner_mode() -> None:
     assert payload["verdict"] in {"clear", "low", "moderate", "high", "critical"}
 
 
-def test_json_scan_default_engine_still_deterministic() -> None:
+def test_json_scan_default_now_runs_real_pipeline_with_real_evidence() -> None:
+    """No "engine" field: the real Stage 1-3 pipeline is now the default.
+
+    An exact-copy suspicious-vs-source pair must produce a high verdict built
+    from genuine Stage 2 exact-tiling and Stage 3 alignment evidence -- never
+    the Stage 4/5 keys that only ``run_deterministic_pipeline``'s heuristic
+    placeholders emit.
+    """
+    client = TestClient(web.app)
+    content = "the quick brown fox jumps over the lazy dog " * 10
+
+    response = client.post(
+        "/api/v1/scan",
+        json={
+            "suspicious_text": content,
+            "source_texts": [content],
+            "strictness": "standard",
+        },
+    )
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["diagnostics"]["runner_mode"] == "real_pipeline"
+    assert payload["verdict"] in {"high", "critical"}
+    assert payload["probability"] > 0.9
+
+    raw_features = payload["raw_features"]
+    assert any(key.startswith("stage2_") for key in raw_features)
+    assert any(key.startswith("stage3_") for key in raw_features)
+    assert not any(
+        key.startswith("stage4_") or key.startswith("stage5_") for key in raw_features
+    )
+
+
+def test_json_scan_engine_deterministic_smoke_opt_in_still_works() -> None:
+    """"engine": "deterministic" remains a working opt-in to the smoke path."""
     client = TestClient(web.app)
 
     response = client.post(
@@ -39,6 +75,7 @@ def test_json_scan_default_engine_still_deterministic() -> None:
         json={
             "suspicious_text": "alpha beta gamma delta epsilon",
             "source_texts": ["alpha beta gamma delta epsilon"],
+            "engine": "deterministic",
         },
     )
 
