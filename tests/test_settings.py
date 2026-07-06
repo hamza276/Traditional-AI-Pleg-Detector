@@ -14,6 +14,7 @@ from __future__ import annotations
 
 from plagiarism_engine.settings import (
     CLISettings,
+    LanguageDetectionSettings,
     PlagEngineSettings,
     Stage1Settings,
     Stage2Settings,
@@ -143,6 +144,23 @@ def test_stage4_defaults_match_historical_hardcoded_values() -> None:
     assert stage4.raw_prefetch_multiplier == 4
     assert stage4.min_raw_similarity is None
     assert stage4.max_segments_per_side == 20_000
+    assert stage4.encoder_backend == "hashing"
+    assert stage4.sentence_transformer_model_id == "sentence-transformers/all-MiniLM-L6-v2"
+    assert stage4.sentence_transformer_device == "cpu"
+    assert stage4.vector_index_backend == "numpy_exact"
+    assert stage4.hnsw_space == "cosine"
+    assert stage4.hnsw_ef_construction == 200
+    assert stage4.hnsw_m == 16
+    assert stage4.hnsw_ef_search == 50
+    assert stage4.hnsw_max_elements == 200_000
+    assert stage4.max_source_documents_per_semantic_scan == 50
+
+
+def test_language_detection_defaults() -> None:
+    language = default_settings.language
+    assert language.backend == "langid"
+    assert language.unknown_language_code == "und"
+    assert language.min_text_length == 20
 
 
 def test_stage5_defaults_match_historical_hardcoded_values() -> None:
@@ -210,6 +228,7 @@ def test_default_settings_groups_have_expected_types() -> None:
     assert isinstance(default_settings.stage4, Stage4Settings)
     assert isinstance(default_settings.stage5, Stage5Settings)
     assert isinstance(default_settings.stage6, Stage6Settings)
+    assert isinstance(default_settings.language, LanguageDetectionSettings)
     assert isinstance(default_settings.cli, CLISettings)
     assert isinstance(default_settings.web, WebSettings)
 
@@ -316,6 +335,18 @@ def test_stage4_env_override_changes_model_id(monkeypatch) -> None:
 
     engine = VectorEmbeddingEngine(stage4_settings=fresh.stage4)
     assert engine.model_id == "custom-encoder-v2"
+
+    unaffected = VectorEmbeddingEngine()
+    assert unaffected.model_id == "deterministic-hashing-encoder"
+
+
+def test_stage4_env_override_changes_encoder_backend(monkeypatch) -> None:
+    monkeypatch.setenv("PLAGENGINE_STAGE4__ENCODER_BACKEND", "sentence_transformer")
+    fresh = PlagEngineSettings()
+    assert fresh.stage4.encoder_backend == "sentence_transformer"
+
+    engine = VectorEmbeddingEngine(stage4_settings=fresh.stage4)
+    assert engine.model_id == "sentence-transformers/all-MiniLM-L6-v2"
 
     unaffected = VectorEmbeddingEngine()
     assert unaffected.model_id == "deterministic-hashing-encoder"

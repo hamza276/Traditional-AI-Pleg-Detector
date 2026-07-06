@@ -1,10 +1,11 @@
-"""Real Stage 1->2->3 plagiarism-detection pipeline composition.
+"""Real Stage 1->2->3->4 plagiarism-detection pipeline composition.
 
 This module wires the actual Stage 1 (ingestion, chunking, fingerprinting,
-MinHash LSH retrieval), Stage 2 (RKR-GST exact tiling), and Stage 3
-(anchor-driven Smith-Waterman local alignment) components together and feeds
-their real result objects into Stage 6's ``VerdictGenerator`` using the
-duck-typed shapes it already understands.
+MinHash LSH retrieval), Stage 2 (RKR-GST exact tiling), Stage 3
+(anchor-driven Smith-Waterman local alignment), and Stage 4 (bi-encoder
+semantic search) components together and feeds their real result objects into
+Stage 6's ``VerdictGenerator`` using the duck-typed shapes it already
+understands.
 
 It only composes the existing public stage orchestrator/engine classes; it
 does not implement or alter any stage's detection algorithm.
@@ -20,10 +21,16 @@ import hashlib
 import math
 from typing import Mapping, Sequence
 
+from plagiarism_engine.language_detection import (
+    LangidLanguageDetector,
+    LanguageDetectionSettings,
+    LanguageDetector,
+)
 from plagiarism_engine.settings import (
     Stage1Settings,
     Stage2Settings,
     Stage3Settings,
+    Stage4Settings,
     default_settings,
 )
 from plagiarism_engine.stage1_ingestion_retrieval.minhash_lsh_retriever import (
@@ -58,6 +65,11 @@ from plagiarism_engine.stage3_local_alignment.orchestrator import (
     DocumentSlice,
     Stage3Result,
 )
+from plagiarism_engine.stage4_semantic_search.orchestrator import (
+    SemanticSearchOrchestrator,
+    Stage4Result,
+)
+from plagiarism_engine.stage4_semantic_search.segmentation import TextScope
 from plagiarism_engine.stage6_ml_fusion import (
     PlagiarismVerdict,
     StrictnessLevel,
@@ -94,6 +106,7 @@ class IngestedDocument:
     tokens: tuple[TokenSpan, ...]
     chunks: tuple[TextChunk, ...]
     fingerprints: tuple[KGramFingerprint, ...]
+    language_code: str
 
 
 class PlagiarismCorpus:
@@ -114,6 +127,8 @@ class PlagiarismCorpus:
         *,
         storage_backend: StorageBackend | None = None,
         stage1_settings: Stage1Settings | None = None,
+        language_detector: LanguageDetector | None = None,
+        language_settings: LanguageDetectionSettings | None = None,
     ) -> None:
         resolved = stage1_settings or default_settings.stage1
         self._settings = resolved
@@ -128,6 +143,9 @@ class PlagiarismCorpus:
         self._retriever = MinHashLSHRetriever(
             storage_backend=storage_backend or InMemoryStorageBackend(),
             stage1_settings=resolved,
+        )
+        self._language_detector = language_detector or LangidLanguageDetector(
+            language_settings=language_settings
         )
         self._documents: dict[str, IngestedDocument] = {}
         self._chunks_by_id: dict[tuple[str, str], TextChunk] = {}
@@ -145,6 +163,11 @@ class PlagiarismCorpus:
 
         return tuple(self._documents.keys())
 
+    def get_ingested_document(self, document_id: str) -> IngestedDocument | None:
+        """Return a previously ingested document by id, or ``None`` if absent."""
+
+        return self._documents.get(document_id)
+
     def ingest_document(self, document_id: str, raw_text: str) -> IngestedDocument:
         """Normalize, tokenize, chunk, and fingerprint one document.
 
@@ -159,12 +182,14 @@ class PlagiarismCorpus:
         fingerprints = tuple(
             self._fingerprinter.fingerprint(document_id, tokens, granularity="document")
         )
+        language = self._language_detector.detect(normalized.normalized_text)
         document = IngestedDocument(
             document_id=document_id,
             normalized=normalized,
             tokens=tokens,
             chunks=chunks,
             fingerprints=fingerprints,
+            language_code=language.language_code,
         )
         self._documents[document_id] = document
         for chunk in chunks:
@@ -235,7 +260,8 @@ class PlagiarismCorpus:
 
 class PlagiarismPipeline:
     """Compose the real Stage 1 (retrieval) -> Stage 2 (exact tiling) ->
-    Stage 3 (local alignment) -> Stage 6 (verdict fusion) path.
+    Stage 3 (local alignment) -> Stage 4 (semantic search) -> Stage 6
+    (verdict fusion) path.
 
     This class only composes existing stage orchestrator/engine classes; it
     does not reimplement or alter any stage's detection algorithm.
@@ -249,14 +275,20 @@ class PlagiarismPipeline:
         stage1_settings: Stage1Settings | None = None,
         stage2_settings: Stage2Settings | None = None,
         stage3_settings: Stage3Settings | None = None,
+        stage4_settings: Stage4Settings | None = None,
+        semantic_orchestrator: SemanticSearchOrchestrator | None = None,
         verdict_generator: VerdictGenerator | None = None,
     ) -> None:
         self._stage1_settings = stage1_settings or default_settings.stage1
         self._stage2_settings = stage2_settings or default_settings.stage2
         self._stage3_settings = stage3_settings or default_settings.stage3
+        self._stage4_settings = stage4_settings or default_settings.stage4
         self._corpus = corpus or PlagiarismCorpus(
             storage_backend=storage_backend,
             stage1_settings=self._stage1_settings,
+        )
+        self._semantic_orchestrator = semantic_orchestrator or SemanticSearchOrchestrator(
+            stage4_settings=self._stage4_settings,
         )
         self._verdict_generator = verdict_generator or VerdictGenerator()
 
@@ -282,7 +314,7 @@ class PlagiarismPipeline:
         source_documents: Mapping[str, str] | None = None,
         strictness: StrictnessLevel = StrictnessLevel.STANDARD,
     ) -> PlagiarismVerdict:
-        """Run the real Stage 1-3 pipeline for one suspicious document.
+        """Run the real Stage 1-4 pipeline for one suspicious document.
 
         Args:
             suspicious_document_id: Stable identifier for the suspicious doc.
@@ -293,9 +325,14 @@ class PlagiarismPipeline:
             strictness: Stage 6 threshold-calibration operating point.
 
         Returns:
-            The real ``PlagiarismVerdict`` built from Stage 1/2/3 evidence.
-            Only stage1_/stage2_/stage3_ features are ever populated; stage4_
-            and stage5_ keys are never emitted by this path.
+            The real ``PlagiarismVerdict`` built from Stage 1/2/3 evidence,
+            plus Stage 4 semantic-similarity evidence for the same source
+            document (or, when Stage 1-3 found no evidence at all, for
+            whichever indexed source document Stage 4 itself matches most
+            strongly -- this is what lets a meaning-preserving paraphrase
+            that defeats exact/near-exact matching still be caught). Only
+            stage1_/stage2_/stage3_/stage4_ features are ever populated;
+            stage5_ keys are never emitted by this path.
 
         Raises:
             ValueError: If no source documents have been indexed.
@@ -323,6 +360,14 @@ class PlagiarismPipeline:
         verification_results = composer.verify(stage1_candidates)
 
         if not verification_results:
+            stage4_result = self._best_stage4_result(suspicious_document)
+            if stage4_result is not None and stage4_result.matches:
+                return self._verdict_generator.generate(
+                    stage4_results=(stage4_result,),
+                    document_id=suspicious_document_id,
+                    source_document_id=stage4_result.source_document_id,
+                    strictness=strictness,
+                )
             return self._verdict_generator.generate(
                 document_id=suspicious_document_id,
                 source_document_id=None,
@@ -347,14 +392,103 @@ class PlagiarismPipeline:
             for candidate in stage1_candidates
             if candidate.source_document_id == best_source_id
         )
+        stage4_result = self._stage4_result_for_source(suspicious_document, best_source_id)
 
         return self._verdict_generator.generate(
             stage1_results=best_stage1_candidates,
             stage2_results=(best_verification,),
             stage3_results=(best_stage3,),
+            stage4_results=(stage4_result,) if stage4_result is not None else (),
             document_id=suspicious_document_id,
             source_document_id=best_source_id,
             strictness=strictness,
+        )
+
+    def _document_scope(self, document: IngestedDocument, *, scope_id: str) -> TextScope:
+        """Build a whole-document Stage 4 ``TextScope`` from an ingested document."""
+
+        tokens = tuple(span.token for span in document.tokens)
+        token_char_starts = tuple(span.start_offset for span in document.tokens)
+        token_char_ends = tuple(span.end_offset for span in document.tokens)
+        text = document.normalized.normalized_text
+        return TextScope(
+            document_id=document.document_id,
+            scope_id=scope_id,
+            text=text,
+            tokens=tokens,
+            token_start=0,
+            token_end=len(tokens),
+            char_start=0,
+            char_end=len(text),
+            token_char_starts=token_char_starts,
+            token_char_ends=token_char_ends,
+            language_code=document.language_code,
+        )
+
+    def _stage4_result_for_source(
+        self,
+        suspicious_document: IngestedDocument,
+        source_document_id: str,
+    ) -> Stage4Result | None:
+        """Run Stage 4 semantic search between the suspicious and one source document.
+
+        Returns ``None`` when either document has no tokens (nothing to
+        embed), rather than a degenerate zero-segment ``Stage4Result``.
+        """
+
+        if not suspicious_document.tokens:
+            return None
+        source_document = self._corpus.get_ingested_document(source_document_id)
+        if source_document is None or not source_document.tokens:
+            return None
+
+        suspicious_scope = self._document_scope(
+            suspicious_document,
+            scope_id=f"{suspicious_document.document_id}:full",
+        )
+        source_scope = self._document_scope(
+            source_document,
+            scope_id=f"{source_document_id}:full",
+        )
+        return self._semantic_orchestrator.search_pair(
+            suspicious_scope=suspicious_scope,
+            source_scope=source_scope,
+        )
+
+    def _best_stage4_result(
+        self,
+        suspicious_document: IngestedDocument,
+    ) -> Stage4Result | None:
+        """Semantically compare the suspicious document against every indexed source.
+
+        Only used as a fallback when Stage 1-3 found zero evidence for any
+        source document (their exact/near-exact matching missed it entirely,
+        e.g. a heavily paraphrased rewrite) -- otherwise Stage 4 runs just
+        once, for the source Stage 1-3 already selected. Bounded by
+        ``max_source_documents_per_semantic_scan`` so a large corpus cannot
+        turn this fallback into an unbounded per-check brute-force scan.
+        """
+
+        candidate_ids = [
+            document_id
+            for document_id in self._corpus.document_ids()
+            if document_id != suspicious_document.document_id
+        ][: self._stage4_settings.max_source_documents_per_semantic_scan]
+
+        best: Stage4Result | None = None
+        for source_document_id in candidate_ids:
+            result = self._stage4_result_for_source(suspicious_document, source_document_id)
+            if result is None:
+                continue
+            if best is None or self._stage4_rank(result) > self._stage4_rank(best):
+                best = result
+        return best
+
+    @staticmethod
+    def _stage4_rank(result: Stage4Result) -> tuple[float, int]:
+        return (
+            result.features.mean_topk_calibrated_similarity,
+            result.features.calibrated_match_count,
         )
 
     def _retrieve_candidates(

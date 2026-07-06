@@ -133,7 +133,7 @@ class SemanticSearchOrchestrator:
         Args:
             splitter: Multi-granular semantic frame splitter.
             embedding_engine: Cache-aware bi-encoder batching engine.
-            vector_index: Local NumPy exact vector search backend.
+            vector_index: Local vector search backend (numpy-exact or HNSW).
             threshold_policy: Language-pair calibration and threshold policy.
             top_k: Final calibrated matches retained per suspicious segment.
             raw_prefetch_multiplier: Raw vector neighbors fetched per segment
@@ -143,7 +143,12 @@ class SemanticSearchOrchestrator:
             max_segments_per_side: Safety cap after segmentation per scope.
             stage4_settings: Optional settings override. Defaults to the
                 shared :data:`~plagiarism_engine.settings.default_settings`
-                Stage 4 group.
+                Stage 4 group. Also passed through to any of ``splitter``,
+                ``embedding_engine``, ``vector_index``, and
+                ``threshold_policy`` that are omitted, so injecting a custom
+                settings group (e.g. to select the real sentence-transformer
+                encoder or the HNSW index) takes effect for the whole
+                orchestrator, not just its own ``top_k``-style fields.
         """
 
         resolved_settings = stage4_settings or default_settings.stage4
@@ -171,10 +176,18 @@ class SemanticSearchOrchestrator:
             if not math.isfinite(float(min_raw_similarity)):
                 raise ValueError("min_raw_similarity must be finite.")
 
-        self._splitter = splitter or MultiGranularFrameSplitter()
-        self._embedding_engine = embedding_engine or VectorEmbeddingEngine()
-        self._vector_index = vector_index or LocalVectorIndex()
-        self._threshold_policy = threshold_policy or LanguagePairThresholdPolicy()
+        self._splitter = splitter or MultiGranularFrameSplitter(
+            stage4_settings=resolved_settings,
+        )
+        self._embedding_engine = embedding_engine or VectorEmbeddingEngine(
+            stage4_settings=resolved_settings,
+        )
+        self._vector_index = vector_index or LocalVectorIndex(
+            stage4_settings=resolved_settings,
+        )
+        self._threshold_policy = threshold_policy or LanguagePairThresholdPolicy(
+            stage4_settings=resolved_settings,
+        )
         self._top_k = top_k
         self._raw_prefetch_multiplier = raw_prefetch_multiplier
         self._min_raw_similarity = (

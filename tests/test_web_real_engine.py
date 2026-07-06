@@ -33,12 +33,12 @@ def test_json_scan_engine_real_produces_real_pipeline_runner_mode() -> None:
 
 
 def test_json_scan_default_now_runs_real_pipeline_with_real_evidence() -> None:
-    """No "engine" field: the real Stage 1-3 pipeline is now the default.
+    """No "engine" field: the real Stage 1-4 pipeline is now the default.
 
     An exact-copy suspicious-vs-source pair must produce a high verdict built
-    from genuine Stage 2 exact-tiling and Stage 3 alignment evidence -- never
-    the Stage 4/5 keys that only ``run_deterministic_pipeline``'s heuristic
-    placeholders emit.
+    from genuine Stage 2 exact-tiling, Stage 3 alignment, and Stage 4 semantic
+    evidence -- never the Stage 5 keys, since Stage 5 stylometry is not wired
+    into this path.
     """
     client = TestClient(web.app)
     content = "the quick brown fox jumps over the lazy dog " * 10
@@ -61,9 +61,8 @@ def test_json_scan_default_now_runs_real_pipeline_with_real_evidence() -> None:
     raw_features = payload["raw_features"]
     assert any(key.startswith("stage2_") for key in raw_features)
     assert any(key.startswith("stage3_") for key in raw_features)
-    assert not any(
-        key.startswith("stage4_") or key.startswith("stage5_") for key in raw_features
-    )
+    assert any(key.startswith("stage4_") for key in raw_features)
+    assert not any(key.startswith("stage5_") for key in raw_features)
 
 
 def test_json_scan_engine_deterministic_smoke_opt_in_still_works() -> None:

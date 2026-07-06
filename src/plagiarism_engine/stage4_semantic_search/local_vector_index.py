@@ -19,6 +19,7 @@ class VectorIndexType(StrEnum):
     """Supported local vector index implementations."""
 
     NUMPY_EXACT = "numpy_exact"
+    HNSW = "hnsw"
 
 
 @dataclass(frozen=True, slots=True)
@@ -42,7 +43,7 @@ class LocalVectorIndex:
     def __init__(
         self,
         *,
-        index_type: VectorIndexType = VectorIndexType.NUMPY_EXACT,
+        index_type: VectorIndexType | str | None = None,
         normalize_input: bool | None = None,
         max_matrix_cells: int | None = None,
         stage4_settings: Stage4Settings | None = None,
@@ -50,8 +51,11 @@ class LocalVectorIndex:
         """Create a local vector index.
 
         Args:
-            index_type: Only ``NUMPY_EXACT`` is implemented intentionally to
-                avoid implicit third-party ANN behavior in the local layer.
+            index_type: ``NUMPY_EXACT`` (the default) performs a deterministic
+                brute-force dot product; ``HNSW`` delegates ``search()`` to an
+                ephemeral :class:`~.ann_index.HnswVectorIndex` built from the
+                supplied candidate vectors on every call. Defaults to
+                ``stage4_settings.vector_index_backend``.
             normalize_input: L2-normalize vectors before dot products.
             max_matrix_cells: Safety cap for query_count * candidate_count.
             stage4_settings: Optional settings override. Defaults to the
@@ -60,6 +64,8 @@ class LocalVectorIndex:
         """
 
         resolved_settings = stage4_settings or default_settings.stage4
+        if index_type is None:
+            index_type = resolved_settings.vector_index_backend
         if normalize_input is None:
             normalize_input = resolved_settings.vector_index_normalize_input
         if max_matrix_cells is None:
@@ -67,8 +73,6 @@ class LocalVectorIndex:
 
         if not isinstance(index_type, VectorIndexType):
             index_type = VectorIndexType(index_type)
-        if index_type != VectorIndexType.NUMPY_EXACT:
-            raise ValueError("only NUMPY_EXACT index type is supported.")
         if not isinstance(normalize_input, bool):
             raise TypeError("normalize_input must be a boolean.")
         if not isinstance(max_matrix_cells, int):
@@ -79,6 +83,7 @@ class LocalVectorIndex:
         self._index_type = index_type
         self._normalize_input = normalize_input
         self._max_matrix_cells = max_matrix_cells
+        self._stage4_settings = resolved_settings
 
     @property
     def index_type(self) -> VectorIndexType:
@@ -132,6 +137,14 @@ class LocalVectorIndex:
             if not math.isfinite(float(min_raw_similarity)):
                 raise ValueError("min_raw_similarity must be finite.")
 
+        if self._index_type == VectorIndexType.HNSW:
+            return self._search_hnsw(
+                query_vectors,
+                candidate_vectors,
+                top_k=top_k,
+                min_raw_similarity=min_raw_similarity,
+            )
+
         matrix = self.compute_similarity_matrix(query_vectors, candidate_vectors)
         if matrix.shape[0] == 0 or matrix.shape[1] == 0:
             return ()
@@ -167,6 +180,48 @@ class LocalVectorIndex:
                         raw_similarity=score,
                     )
                 )
+        return tuple(results)
+
+    def _search_hnsw(
+        self,
+        query_vectors: Float32Matrix,
+        candidate_vectors: Float32Matrix,
+        *,
+        top_k: int,
+        min_raw_similarity: float | None,
+    ) -> tuple[VectorSearchResult, ...]:
+        """Delegate retrieval to an ephemeral :class:`~.ann_index.HnswVectorIndex`.
+
+        Builds a fresh ANN index from ``candidate_vectors`` on every call (the
+        Stage 4 orchestrator invokes ``search()`` once per suspicious/source
+        scope pair with a small, already-bounded candidate set, so rebuilding
+        is cheap relative to re-embedding). Callers that want a persistent,
+        corpus-scale ANN index reused across many queries should build and
+        query a :class:`~.ann_index.HnswVectorIndex` directly instead.
+        """
+
+        from .ann_index import HnswVectorIndex
+
+        queries = self._validate_matrix(query_vectors, "query_vectors")
+        candidates = self._validate_matrix(candidate_vectors, "candidate_vectors")
+        if queries.shape[1] != candidates.shape[1]:
+            raise ValueError("query and candidate vectors must have the same dimension.")
+        if queries.shape[0] == 0 or candidates.shape[0] == 0:
+            return ()
+
+        index = HnswVectorIndex(
+            dimension=candidates.shape[1],
+            stage4_settings=self._stage4_settings,
+        )
+        index.add_items(candidates)
+        threshold = float(min_raw_similarity) if min_raw_similarity is not None else None
+
+        results: list[VectorSearchResult] = []
+        for row in index.query(queries, top_k=top_k):
+            for match in row:
+                if threshold is not None and match.raw_similarity < threshold:
+                    continue
+                results.append(match)
         return tuple(results)
 
     @staticmethod

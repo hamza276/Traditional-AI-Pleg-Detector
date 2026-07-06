@@ -212,11 +212,21 @@ class VectorEmbeddingEngine:
                 Stage 4 group. Every argument above (except ``embedding_dim``,
                 which is a true optional inference toggle) defaults to the
                 matching attribute on this settings group when omitted.
+
+        Note:
+            When ``encoder`` is omitted, the concrete encoder is selected by
+            ``stage4_settings.encoder_backend``: ``"hashing"`` (the default)
+            uses :class:`DeterministicHashingEncoder`; ``"sentence_transformer"``
+            uses :class:`~.sentence_transformer_encoder.SentenceTransformerEncoder`,
+            a real (lazily-loaded) bi-encoder.
         """
 
         resolved_settings = stage4_settings or default_settings.stage4
         if model_id is None:
-            model_id = resolved_settings.model_id
+            if encoder is None and resolved_settings.encoder_backend == "sentence_transformer":
+                model_id = resolved_settings.sentence_transformer_model_id
+            else:
+                model_id = resolved_settings.model_id
         if use_cache is None:
             use_cache = resolved_settings.use_cache
         if normalize_vectors is None:
@@ -251,9 +261,21 @@ class VectorEmbeddingEngine:
         if cache_backend is not None and not isinstance(cache_backend, EmbeddingCacheBackend):
             raise TypeError("cache_backend must implement EmbeddingCacheBackend.")
 
-        selected_encoder = encoder or DeterministicHashingEncoder(
-            dimension=embedding_dim or resolved_settings.encoder_dimension
-        )
+        if encoder is not None:
+            selected_encoder = encoder
+        elif resolved_settings.encoder_backend == "sentence_transformer":
+            from .sentence_transformer_encoder import SentenceTransformerEncoder
+
+            selected_encoder = SentenceTransformerEncoder(stage4_settings=resolved_settings)
+        elif resolved_settings.encoder_backend == "hashing":
+            selected_encoder = DeterministicHashingEncoder(
+                dimension=embedding_dim or resolved_settings.encoder_dimension
+            )
+        else:
+            raise ValueError(
+                "unsupported stage4 encoder_backend: "
+                f"{resolved_settings.encoder_backend!r}."
+            )
         if not callable(selected_encoder) and not hasattr(selected_encoder, "encode"):
             raise TypeError("encoder must be callable or expose an encode() method.")
 

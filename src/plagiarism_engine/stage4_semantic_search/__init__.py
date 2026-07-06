@@ -1,5 +1,6 @@
 """Stage 4: semantic vector search and cross-lingual embedding layer."""
 
+from .ann_index import HnswVectorIndex
 from .calibration import (
     CalibratedVectorMatch,
     LanguagePairCalibration,
@@ -41,6 +42,7 @@ from .segmentation import (
     SemanticSegment,
     TextScope,
 )
+from .sentence_transformer_encoder import SentenceTransformerEncoder
 
 __all__ = [
     "CacheLookupStats",
@@ -55,6 +57,7 @@ __all__ = [
     "EmbeddingResult",
     "Float32Matrix",
     "Float32Vector",
+    "HnswVectorIndex",
     "InMemoryEmbeddingCache",
     "LanguagePairCalibration",
     "LanguagePairThresholdPolicy",
@@ -65,6 +68,7 @@ __all__ = [
     "SemanticSearchPair",
     "SemanticSegment",
     "SemanticVectorMatch",
+    "SentenceTransformerEncoder",
     "Stage4Features",
     "Stage4Result",
     "TextScope",

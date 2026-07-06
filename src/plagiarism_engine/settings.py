@@ -178,6 +178,26 @@ class Stage4Settings(BaseModel):
     min_raw_similarity: float | None = None
     max_segments_per_side: int = 20_000
 
+    # VectorEmbeddingEngine default-encoder backend selection. "hashing" keeps
+    # the deterministic offline mock; "sentence_transformer" selects the real
+    # bi-encoder. Only consulted when a caller does not inject an encoder.
+    encoder_backend: str = "hashing"
+    sentence_transformer_model_id: str = "sentence-transformers/all-MiniLM-L6-v2"
+    sentence_transformer_device: str = "cpu"
+
+    # LocalVectorIndex backend selection. "numpy_exact" keeps the deterministic
+    # brute-force dot product; "hnsw" selects the approximate nearest-neighbor
+    # HNSW index (faiss.IndexHNSWFlat) for the search() retrieval path.
+    vector_index_backend: str = "numpy_exact"
+    hnsw_space: str = "cosine"
+    hnsw_ef_construction: int = 200
+    hnsw_m: int = 16
+    hnsw_ef_search: int = 50
+    hnsw_max_elements: int = 200_000
+
+    # PlagiarismPipeline Stage 4 wiring (orchestration.plagiarism_pipeline)
+    max_source_documents_per_semantic_scan: int = 50
+
 
 class Stage5Settings(BaseModel):
     """Defaults for stage5_stylometry ``StylometryConfig`` scalar fields."""
@@ -245,6 +265,16 @@ class Stage6Settings(BaseModel):
     tree_ensemble_model_id: str = "stage6.dummy_tree_ensemble.v1"
 
 
+class LanguageDetectionSettings(BaseModel):
+    """Defaults for cross-stage language detection performed at ingestion."""
+
+    backend: str = "langid"
+    unknown_language_code: str = "und"
+    # Documents shorter than this many characters are tagged unknown_language_code
+    # instead of trusting an unreliable detection on too little text.
+    min_text_length: int = 20
+
+
 class CLISettings(BaseModel):
     """Defaults for the CLI entrypoint (cli.py)."""
 
@@ -276,6 +306,7 @@ class PlagEngineSettings(BaseSettings):
     stage4: Stage4Settings = Field(default_factory=Stage4Settings)
     stage5: Stage5Settings = Field(default_factory=Stage5Settings)
     stage6: Stage6Settings = Field(default_factory=Stage6Settings)
+    language: LanguageDetectionSettings = Field(default_factory=LanguageDetectionSettings)
     cli: CLISettings = Field(default_factory=CLISettings)
     web: WebSettings = Field(default_factory=WebSettings)
 
