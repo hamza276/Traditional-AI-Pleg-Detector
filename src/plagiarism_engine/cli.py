@@ -47,15 +47,17 @@ from typing import Any, Mapping
 import numpy as np
 
 from plagiarism_engine import __version__
+from plagiarism_engine.batch import run_batch
 from plagiarism_engine.hybrid_pipeline import run_ai_text_head
 from plagiarism_engine.orchestration import PlagiarismPipeline, derive_document_id
 from plagiarism_engine.pipeline_runner import run_deterministic_pipeline
-from plagiarism_engine.settings import default_settings
+from plagiarism_engine.settings import BatchSettings, default_settings
 from plagiarism_engine.stage6_ml_fusion import StrictnessLevel
 from plagiarism_engine.stage6_ml_fusion.ai_text_head import AiTextHeadResult
 
 _REAL_ENGINE_RUNNER_MODE = "real_pipeline"
 _DETERMINISTIC_ENGINE_RUNNER_MODE = "deterministic_cli_smoke"
+_BATCH_SUBCOMMAND = "batch"
 
 # ---------------------------------------------------------------------------
 # JSON serialisation helper
@@ -332,7 +334,17 @@ def _build_parser() -> argparse.ArgumentParser:
 # ---------------------------------------------------------------------------
 
 def main(argv: list[str] | None = None) -> None:
-    """Parse arguments, run the pipeline, and emit JSON output."""
+    """Parse arguments, run the pipeline, and emit JSON output.
+
+    Dispatches to the ``batch`` subcommand when it is the first argument;
+    otherwise parses and runs the single-document path exactly as before
+    the ``batch`` subcommand existed.
+    """
+    effective_argv = sys.argv[1:] if argv is None else argv
+    if effective_argv and effective_argv[0] == _BATCH_SUBCOMMAND:
+        _main_batch(effective_argv[1:])
+        return
+
     parser = _build_parser()
     args = parser.parse_args(argv)
 
@@ -412,6 +424,155 @@ def main(argv: list[str] | None = None) -> None:
         _die(f"JSON serialisation failed: {exc}")
 
     # --- write output -------------------------------------------------------
+    _safe_write_output(json_str, out_path=out_path, overwrite=args.overwrite)
+
+
+# ---------------------------------------------------------------------------
+# Batch subcommand
+# ---------------------------------------------------------------------------
+
+def _build_batch_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="plagiarism-engine batch",
+        description=(
+            "Fault-isolated batch runner: checks every suspicious document "
+            "listed in a JSON/CSV manifest against a source corpus. One "
+            "malformed/oversized/erroring document is isolated as failed; "
+            "it never aborts the rest of the batch. Emits a JSON summary "
+            "report (counts, verdict-band distribution, throughput)."
+        ),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+
+    parser.add_argument(
+        "--manifest",
+        required=True,
+        metavar="PATH",
+        help="Path to a JSON or CSV manifest listing suspicious documents.",
+    )
+    parser.add_argument(
+        "--base-dir",
+        default=None,
+        metavar="PATH",
+        help="Directory manifest-relative paths are resolved against (default: the manifest's own directory).",
+    )
+    parser.add_argument(
+        "--sources",
+        nargs="+",
+        default=(),
+        metavar="PATH",
+        help=(
+            "Shared source corpus checked against any manifest entry that "
+            "does not list its own source_paths."
+        ),
+    )
+    parser.add_argument(
+        "--strictness",
+        default="standard",
+        choices=["lenient", "standard", "strict"],
+        help="Threshold calibration operating point (default: standard).",
+    )
+    parser.add_argument(
+        "--hybrid",
+        "--ai-text",
+        dest="hybrid",
+        action="store_true",
+        default=False,
+        help="Also run the additive, opt-in ai-text stage for every document.",
+    )
+    parser.add_argument(
+        "--checkpoint",
+        default=None,
+        metavar="PATH",
+        help="JSONL checkpoint file for resume/idempotency. Omit to run once with no persisted progress.",
+    )
+    parser.add_argument(
+        "--resume",
+        action="store_true",
+        default=False,
+        help="Skip entries already recorded in --checkpoint instead of reprocessing them.",
+    )
+    parser.add_argument(
+        "--workers",
+        type=int,
+        default=None,
+        metavar="N",
+        help=f"Worker pool size (default: {default_settings.batch.worker_count}).",
+    )
+    parser.add_argument(
+        "--worker-backend",
+        default=None,
+        choices=["thread", "process"],
+        help=f"concurrent.futures executor backend (default: {default_settings.batch.worker_backend!r}).",
+    )
+    parser.add_argument(
+        "--max-retries",
+        type=int,
+        default=None,
+        metavar="N",
+        help=f"Retries for transient errors, with backoff (default: {default_settings.batch.max_retries}).",
+    )
+    parser.add_argument(
+        "--out",
+        default=None,
+        metavar="PATH",
+        help="Write the JSON summary to this path. If omitted, JSON is printed to stdout.",
+    )
+    parser.add_argument(
+        "--pretty",
+        action="store_true",
+        default=False,
+        help="Pretty-print JSON output with 2-space indentation.",
+    )
+    parser.add_argument(
+        "--overwrite",
+        action="store_true",
+        default=False,
+        help="Allow overwriting an existing --out file.",
+    )
+    return parser
+
+
+def _main_batch(argv: list[str]) -> None:
+    """Parse batch-subcommand arguments, run the batch, and emit a JSON summary."""
+
+    parser = _build_batch_parser()
+    args = parser.parse_args(argv)
+
+    if args.resume and not args.checkpoint:
+        _die("--resume requires --checkpoint.")
+
+    base_defaults = default_settings.batch
+    batch_settings = BatchSettings(
+        worker_count=args.workers if args.workers is not None else base_defaults.worker_count,
+        worker_backend=args.worker_backend or base_defaults.worker_backend,
+        max_document_bytes=base_defaults.max_document_bytes,
+        max_retries=args.max_retries if args.max_retries is not None else base_defaults.max_retries,
+        retry_backoff_seconds=base_defaults.retry_backoff_seconds,
+        retry_backoff_multiplier=base_defaults.retry_backoff_multiplier,
+        checkpoint_flush_every=base_defaults.checkpoint_flush_every,
+    )
+
+    try:
+        summary = run_batch(
+            manifest_path=pathlib.Path(args.manifest),
+            base_dir=pathlib.Path(args.base_dir) if args.base_dir else None,
+            default_source_paths=tuple(args.sources),
+            strictness=StrictnessLevel(args.strictness),
+            hybrid=args.hybrid,
+            checkpoint_path=pathlib.Path(args.checkpoint) if args.checkpoint else None,
+            resume=args.resume,
+            batch_settings=batch_settings,
+        )
+    except ValueError as exc:
+        _die(str(exc))
+    except Exception as exc:  # noqa: BLE001
+        _die(f"Batch runner error: {type(exc).__name__}.")
+
+    indent = 2 if args.pretty else None
+    json_str = json.dumps(summary.to_dict(), indent=indent, ensure_ascii=False)
+
+    out_path = pathlib.Path(args.out) if args.out else None
     _safe_write_output(json_str, out_path=out_path, overwrite=args.overwrite)
 
 
