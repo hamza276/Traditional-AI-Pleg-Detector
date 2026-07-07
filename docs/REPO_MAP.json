@@ -1,0 +1,3686 @@
+{
+  "generated_by": "tools/repo_map.py",
+  "module_count": 70,
+  "modules": [
+    {
+      "classes": [],
+      "functions": [],
+      "imports": [],
+      "module": "plagiarism_engine",
+      "path": "__init__.py",
+      "purpose": "Enterprise plagiarism detection engine package.",
+      "settings_refs": []
+    },
+    {
+      "classes": [],
+      "functions": [],
+      "imports": [
+        "plagiarism_engine.ai_text.models",
+        "plagiarism_engine.ai_text.orchestrator",
+        "plagiarism_engine.ai_text.perplexity_scorer",
+        "plagiarism_engine.ai_text.zero_shot_detector"
+      ],
+      "module": "plagiarism_engine.ai_text",
+      "path": "ai_text/__init__.py",
+      "purpose": "AI-generated text detection: additive scaffolding, no GPU, no training data.",
+      "settings_refs": []
+    },
+    {
+      "classes": [
+        {
+          "bases": [],
+          "methods": [
+            {
+              "name": "device",
+              "signature": "def device(self) -> str",
+              "tags": [
+                "property"
+              ]
+            },
+            {
+              "name": "is_loaded",
+              "signature": "def is_loaded(self) -> bool",
+              "tags": [
+                "property"
+              ]
+            },
+            {
+              "name": "load",
+              "signature": "def load(self) -> None",
+              "tags": []
+            },
+            {
+              "name": "model_id",
+              "signature": "def model_id(self) -> str",
+              "tags": [
+                "property"
+              ]
+            },
+            {
+              "name": "next_token_log_softmax",
+              "signature": "def next_token_log_softmax(self, text: str, *, max_tokens: int) -> tuple[Any, Any]",
+              "tags": []
+            }
+          ],
+          "name": "CausalLMHandle"
+        }
+      ],
+      "functions": [],
+      "imports": [],
+      "module": "plagiarism_engine.ai_text._causal_lm",
+      "path": "ai_text/_causal_lm.py",
+      "purpose": "Internal lazy-loaded Hugging Face causal-LM handle.",
+      "settings_refs": []
+    },
+    {
+      "classes": [],
+      "functions": [
+        {
+          "name": "clip",
+          "signature": "def clip(value: float, lower: float, upper: float) -> float",
+          "tags": []
+        },
+        {
+          "name": "mean_and_stdev",
+          "signature": "def mean_and_stdev(values: tuple[float, ...]) -> tuple[float, float]",
+          "tags": []
+        },
+        {
+          "name": "stable_sigmoid",
+          "signature": "def stable_sigmoid(score: float) -> float",
+          "tags": []
+        }
+      ],
+      "imports": [],
+      "module": "plagiarism_engine.ai_text._math_utils",
+      "path": "ai_text/_math_utils.py",
+      "purpose": "Tiny internal numeric helpers shared across the ai_text package.",
+      "settings_refs": []
+    },
+    {
+      "classes": [],
+      "functions": [
+        {
+          "name": "deterministic_token_surprisals",
+          "signature": "def deterministic_token_surprisals(tokens: tuple[str, ...]) -> tuple[float, ...]",
+          "tags": []
+        },
+        {
+          "name": "tokenize",
+          "signature": "def tokenize(text: str) -> tuple[str, ...]",
+          "tags": []
+        }
+      ],
+      "imports": [],
+      "module": "plagiarism_engine.ai_text._mock_signals",
+      "path": "ai_text/_mock_signals.py",
+      "purpose": "Deterministic, offline, no-weights stand-in signal generation.",
+      "settings_refs": []
+    },
+    {
+      "classes": [],
+      "functions": [],
+      "imports": [],
+      "module": "plagiarism_engine.ai_text.feature_names",
+      "path": "ai_text/feature_names.py",
+      "purpose": "Canonical ai_text feature name constants.",
+      "settings_refs": []
+    },
+    {
+      "classes": [],
+      "functions": [
+        {
+          "name": "combine_signals",
+          "signature": "def combine_signals(*, perplexity: PerplexityFeatures, zero_shot: ZeroShotScore, text: str, document_id: str | None=None, ai_text_settings: AiTextSettings | None=None) -> tuple[float, float, tuple[FeatureContribution, ...], tuple[str, ...]]",
+          "tags": []
+        }
+      ],
+      "imports": [
+        "plagiarism_engine.ai_text._math_utils",
+        "plagiarism_engine.ai_text.feature_names",
+        "plagiarism_engine.ai_text.models",
+        "plagiarism_engine.ai_text.stylometry_bridge",
+        "plagiarism_engine.settings"
+      ],
+      "module": "plagiarism_engine.ai_text.heuristic_fusion",
+      "path": "ai_text/heuristic_fusion.py",
+      "purpose": "Part A's own untrained heuristic combiner.",
+      "settings_refs": [
+        "ai_text"
+      ]
+    },
+    {
+      "classes": [
+        {
+          "bases": [],
+          "methods": [],
+          "name": "AiTextResult"
+        },
+        {
+          "bases": [],
+          "methods": [],
+          "name": "FeatureContribution"
+        },
+        {
+          "bases": [],
+          "methods": [],
+          "name": "PerplexityFeatures"
+        },
+        {
+          "bases": [],
+          "methods": [],
+          "name": "ZeroShotScore"
+        }
+      ],
+      "functions": [],
+      "imports": [],
+      "module": "plagiarism_engine.ai_text.models",
+      "path": "ai_text/models.py",
+      "purpose": "Core data models for the ai_text (machine-generated-text detection) package.",
+      "settings_refs": []
+    },
+    {
+      "classes": [
+        {
+          "bases": [],
+          "methods": [
+            {
+              "name": "analyze",
+              "signature": "def analyze(self, text: str, *, document_id: str | None=None) -> AiTextResult",
+              "tags": []
+            }
+          ],
+          "name": "AiTextOrchestrator"
+        }
+      ],
+      "functions": [],
+      "imports": [
+        "plagiarism_engine.ai_text.heuristic_fusion",
+        "plagiarism_engine.ai_text.models",
+        "plagiarism_engine.ai_text.perplexity_scorer",
+        "plagiarism_engine.ai_text.zero_shot_detector",
+        "plagiarism_engine.settings"
+      ],
+      "module": "plagiarism_engine.ai_text.orchestrator",
+      "path": "ai_text/orchestrator.py",
+      "purpose": "Top-level ai_text orchestration: signals in, ``AiTextResult`` out.",
+      "settings_refs": [
+        "ai_text"
+      ]
+    },
+    {
+      "classes": [
+        {
+          "bases": [],
+          "methods": [
+            {
+              "name": "is_loaded",
+              "signature": "def is_loaded(self) -> bool",
+              "tags": [
+                "property"
+              ]
+            },
+            {
+              "name": "load",
+              "signature": "def load(self) -> None",
+              "tags": []
+            },
+            {
+              "name": "model_id",
+              "signature": "def model_id(self) -> str",
+              "tags": [
+                "property"
+              ]
+            },
+            {
+              "name": "score",
+              "signature": "def score(self, text: str) -> PerplexityFeatures",
+              "tags": []
+            }
+          ],
+          "name": "CausalLMPerplexityScorer"
+        },
+        {
+          "bases": [],
+          "methods": [
+            {
+              "name": "model_id",
+              "signature": "def model_id(self) -> str",
+              "tags": [
+                "property"
+              ]
+            },
+            {
+              "name": "score",
+              "signature": "def score(self, text: str) -> PerplexityFeatures",
+              "tags": []
+            }
+          ],
+          "name": "MockPerplexityScorer"
+        },
+        {
+          "bases": [
+            "Protocol"
+          ],
+          "methods": [
+            {
+              "name": "score",
+              "signature": "def score(self, text: str) -> PerplexityFeatures",
+              "tags": []
+            }
+          ],
+          "name": "PerplexityScorer"
+        }
+      ],
+      "functions": [],
+      "imports": [
+        "plagiarism_engine.ai_text._causal_lm",
+        "plagiarism_engine.ai_text._math_utils",
+        "plagiarism_engine.ai_text._mock_signals",
+        "plagiarism_engine.ai_text.models",
+        "plagiarism_engine.settings"
+      ],
+      "module": "plagiarism_engine.ai_text.perplexity_scorer",
+      "path": "ai_text/perplexity_scorer.py",
+      "purpose": "Per-token-log-prob-derived perplexity and burstiness scoring.",
+      "settings_refs": [
+        "ai_text"
+      ]
+    },
+    {
+      "classes": [],
+      "functions": [
+        {
+          "name": "stylometry_uniformity_signal",
+          "signature": "def stylometry_uniformity_signal(text: str, *, document_id: str | None=None) -> tuple[float, bool, str | None]",
+          "tags": []
+        }
+      ],
+      "imports": [
+        "plagiarism_engine.ai_text._math_utils",
+        "plagiarism_engine.stage1_ingestion_retrieval.tokenizer_chunker",
+        "plagiarism_engine.stage5_stylometry.feature_extractor",
+        "plagiarism_engine.stage5_stylometry.models"
+      ],
+      "module": "plagiarism_engine.ai_text.stylometry_bridge",
+      "path": "ai_text/stylometry_bridge.py",
+      "purpose": "Stage 5 stylometry supporting-feature bridge for ai_text.",
+      "settings_refs": []
+    },
+    {
+      "classes": [
+        {
+          "bases": [],
+          "methods": [
+            {
+              "name": "observer_model_id",
+              "signature": "def observer_model_id(self) -> str",
+              "tags": [
+                "property"
+              ]
+            },
+            {
+              "name": "performer_model_id",
+              "signature": "def performer_model_id(self) -> str",
+              "tags": [
+                "property"
+              ]
+            },
+            {
+              "name": "score",
+              "signature": "def score(self, text: str) -> ZeroShotScore",
+              "tags": []
+            }
+          ],
+          "name": "BinocularsZeroShotDetector"
+        },
+        {
+          "bases": [],
+          "methods": [
+            {
+              "name": "score",
+              "signature": "def score(self, text: str) -> ZeroShotScore",
+              "tags": []
+            }
+          ],
+          "name": "MockZeroShotDetector"
+        },
+        {
+          "bases": [
+            "Protocol"
+          ],
+          "methods": [
+            {
+              "name": "score",
+              "signature": "def score(self, text: str) -> ZeroShotScore",
+              "tags": []
+            }
+          ],
+          "name": "ZeroShotDetector"
+        }
+      ],
+      "functions": [],
+      "imports": [
+        "plagiarism_engine.ai_text._causal_lm",
+        "plagiarism_engine.ai_text._math_utils",
+        "plagiarism_engine.ai_text._mock_signals",
+        "plagiarism_engine.ai_text.models",
+        "plagiarism_engine.settings"
+      ],
+      "module": "plagiarism_engine.ai_text.zero_shot_detector",
+      "path": "ai_text/zero_shot_detector.py",
+      "purpose": "Binoculars-style zero-shot cross-perplexity detection.",
+      "settings_refs": [
+        "ai_text"
+      ]
+    },
+    {
+      "classes": [],
+      "functions": [],
+      "imports": [
+        "plagiarism_engine.batch.checkpoint",
+        "plagiarism_engine.batch.manifest",
+        "plagiarism_engine.batch.runner",
+        "plagiarism_engine.batch.summary",
+        "plagiarism_engine.batch.worker"
+      ],
+      "module": "plagiarism_engine.batch",
+      "path": "batch/__init__.py",
+      "purpose": "Fault-isolated batch processing: manifest -> worker pool -> summary report.",
+      "settings_refs": []
+    },
+    {
+      "classes": [],
+      "functions": [
+        {
+          "name": "append_checkpoint_record",
+          "signature": "def append_checkpoint_record(path: Path, record: Mapping[str, object]) -> None",
+          "tags": []
+        },
+        {
+          "name": "load_checkpoint",
+          "signature": "def load_checkpoint(path: Path) -> dict[str, dict]",
+          "tags": []
+        }
+      ],
+      "imports": [],
+      "module": "plagiarism_engine.batch.checkpoint",
+      "path": "batch/checkpoint.py",
+      "purpose": "Append-only JSONL checkpoint for batch resume/idempotency.",
+      "settings_refs": []
+    },
+    {
+      "classes": [
+        {
+          "bases": [],
+          "methods": [],
+          "name": "ManifestEntry"
+        }
+      ],
+      "functions": [
+        {
+          "name": "load_manifest",
+          "signature": "def load_manifest(path: Path) -> tuple[ManifestEntry, ...]",
+          "tags": []
+        }
+      ],
+      "imports": [],
+      "module": "plagiarism_engine.batch.manifest",
+      "path": "batch/manifest.py",
+      "purpose": "Batch manifest parsing (JSON or CSV).",
+      "settings_refs": []
+    },
+    {
+      "classes": [],
+      "functions": [
+        {
+          "name": "run_batch",
+          "signature": "def run_batch(*, manifest_path: Path, base_dir: Path | None=None, default_source_paths: Sequence[str]=(), strictness: StrictnessLevel=StrictnessLevel.STANDARD, hybrid: bool=False, checkpoint_path: Path | None=None, resume: bool=False, batch_settings: BatchSettings | None=None, storage_settings: StorageSettings | None=None) -> BatchSummary",
+          "tags": []
+        }
+      ],
+      "imports": [
+        "plagiarism_engine.batch.checkpoint",
+        "plagiarism_engine.batch.manifest",
+        "plagiarism_engine.batch.summary",
+        "plagiarism_engine.batch.worker",
+        "plagiarism_engine.settings",
+        "plagiarism_engine.stage6_ml_fusion"
+      ],
+      "module": "plagiarism_engine.batch.runner",
+      "path": "batch/runner.py",
+      "purpose": "Batch orchestration: load manifest, dispatch to a worker pool, checkpoint, summarize.",
+      "settings_refs": [
+        "batch",
+        "storage"
+      ]
+    },
+    {
+      "classes": [
+        {
+          "bases": [],
+          "methods": [
+            {
+              "name": "to_dict",
+              "signature": "def to_dict(self) -> dict[str, Any]",
+              "tags": []
+            }
+          ],
+          "name": "BatchSummary"
+        },
+        {
+          "bases": [],
+          "methods": [
+            {
+              "name": "to_dict",
+              "signature": "def to_dict(self) -> dict[str, Any]",
+              "tags": []
+            }
+          ],
+          "name": "DocumentSummary"
+        }
+      ],
+      "functions": [
+        {
+          "name": "build_summary",
+          "signature": "def build_summary(outcomes: Sequence[DocOutcome], *, resumed_ids: Sequence[str], wall_time_seconds: float) -> BatchSummary",
+          "tags": []
+        }
+      ],
+      "imports": [
+        "plagiarism_engine.batch.worker"
+      ],
+      "module": "plagiarism_engine.batch.summary",
+      "path": "batch/summary.py",
+      "purpose": "Batch summary reporting: counts, verdict-band distribution, throughput.",
+      "settings_refs": []
+    },
+    {
+      "classes": [
+        {
+          "bases": [],
+          "methods": [
+            {
+              "name": "from_dict",
+              "signature": "def from_dict(cls, data: Mapping[str, Any]) -> 'DocOutcome'",
+              "tags": [
+                "classmethod"
+              ]
+            },
+            {
+              "name": "to_dict",
+              "signature": "def to_dict(self) -> dict[str, Any]",
+              "tags": []
+            }
+          ],
+          "name": "DocOutcome"
+        },
+        {
+          "bases": [],
+          "methods": [],
+          "name": "WorkerConfig"
+        }
+      ],
+      "functions": [
+        {
+          "name": "process_entry",
+          "signature": "def process_entry(entry: ManifestEntry, config: WorkerConfig) -> DocOutcome",
+          "tags": []
+        }
+      ],
+      "imports": [
+        "plagiarism_engine.batch.manifest",
+        "plagiarism_engine.hybrid_pipeline",
+        "plagiarism_engine.orchestration",
+        "plagiarism_engine.settings",
+        "plagiarism_engine.stage1_ingestion_retrieval",
+        "plagiarism_engine.stage4_semantic_search",
+        "plagiarism_engine.stage6_ml_fusion"
+      ],
+      "module": "plagiarism_engine.batch.worker",
+      "path": "batch/worker.py",
+      "purpose": "Per-document batch worker: bounded file reads, retry, and pipeline execution.",
+      "settings_refs": [
+        "stage4"
+      ]
+    },
+    {
+      "classes": [],
+      "functions": [
+        {
+          "name": "main",
+          "signature": "def main(argv: list[str] | None=None) -> None",
+          "tags": []
+        },
+        {
+          "name": "to_jsonable",
+          "signature": "def to_jsonable(value: object) -> object",
+          "tags": []
+        }
+      ],
+      "imports": [
+        "plagiarism_engine",
+        "plagiarism_engine.batch",
+        "plagiarism_engine.hybrid_pipeline",
+        "plagiarism_engine.orchestration",
+        "plagiarism_engine.pipeline_runner",
+        "plagiarism_engine.settings",
+        "plagiarism_engine.stage6_ml_fusion",
+        "plagiarism_engine.stage6_ml_fusion.ai_text_head"
+      ],
+      "module": "plagiarism_engine.cli",
+      "path": "cli.py",
+      "purpose": "Command-line entrypoint for the plagiarism engine.",
+      "settings_refs": [
+        "batch.max_retries",
+        "batch.worker_backend",
+        "batch.worker_count",
+        "cli.max_file_bytes"
+      ]
+    },
+    {
+      "classes": [
+        {
+          "bases": [],
+          "methods": [],
+          "name": "HybridVerdict"
+        }
+      ],
+      "functions": [
+        {
+          "name": "build_hybrid_verdict",
+          "signature": "def build_hybrid_verdict(*, plagiarism_verdict: PlagiarismVerdict, suspicious_text: str, document_id: str | None=None, ai_text_settings: AiTextSettings | None=None) -> HybridVerdict",
+          "tags": []
+        },
+        {
+          "name": "run_ai_text_head",
+          "signature": "def run_ai_text_head(*, suspicious_text: str, document_id: str | None=None, ai_text_settings: AiTextSettings | None=None, orchestrator: AiTextOrchestrator | None=None, verdict_generator: AiTextVerdictGenerator | None=None) -> AiTextHeadResult",
+          "tags": []
+        }
+      ],
+      "imports": [
+        "plagiarism_engine.ai_text",
+        "plagiarism_engine.settings",
+        "plagiarism_engine.stage6_ml_fusion",
+        "plagiarism_engine.stage6_ml_fusion.ai_text_head"
+      ],
+      "module": "plagiarism_engine.hybrid_pipeline",
+      "path": "hybrid_pipeline.py",
+      "purpose": "Opt-in hybrid path: a plagiarism verdict PLUS a separate ai-text verdict.",
+      "settings_refs": [
+        "ai_text"
+      ]
+    },
+    {
+      "classes": [
+        {
+          "bases": [],
+          "methods": [
+            {
+              "name": "detect",
+              "signature": "def detect(self, text: str) -> LanguageDetectionResult",
+              "tags": []
+            },
+            {
+              "name": "unknown_language_code",
+              "signature": "def unknown_language_code(self) -> str",
+              "tags": [
+                "property"
+              ]
+            }
+          ],
+          "name": "LangidLanguageDetector"
+        },
+        {
+          "bases": [],
+          "methods": [],
+          "name": "LanguageDetectionResult"
+        },
+        {
+          "bases": [
+            "Protocol"
+          ],
+          "methods": [
+            {
+              "name": "detect",
+              "signature": "def detect(self, text: str) -> LanguageDetectionResult",
+              "tags": []
+            }
+          ],
+          "name": "LanguageDetector"
+        }
+      ],
+      "functions": [],
+      "imports": [
+        "plagiarism_engine.settings"
+      ],
+      "module": "plagiarism_engine.language_detection",
+      "path": "language_detection.py",
+      "purpose": "Cross-stage language detection performed once at document ingestion.",
+      "settings_refs": [
+        "language"
+      ]
+    },
+    {
+      "classes": [],
+      "functions": [],
+      "imports": [
+        "plagiarism_engine.orchestration.plagiarism_pipeline"
+      ],
+      "module": "plagiarism_engine.orchestration",
+      "path": "orchestration/__init__.py",
+      "purpose": "Real Stage 1 -> Stage 2 -> Stage 3 plagiarism-detection pipeline orchestration.",
+      "settings_refs": []
+    },
+    {
+      "classes": [
+        {
+          "bases": [],
+          "methods": [],
+          "name": "IngestedDocument"
+        },
+        {
+          "bases": [],
+          "methods": [
+            {
+              "name": "add_source_document",
+              "signature": "def add_source_document(self, document_id: str, raw_text: str) -> IngestedDocument",
+              "tags": []
+            },
+            {
+              "name": "build_idf_weights",
+              "signature": "def build_idf_weights(self) -> dict[str, float]",
+              "tags": []
+            },
+            {
+              "name": "document_ids",
+              "signature": "def document_ids(self) -> tuple[str, ...]",
+              "tags": []
+            },
+            {
+              "name": "get_chunk",
+              "signature": "def get_chunk(self, document_id: str, chunk_id: str) -> TextChunk | None",
+              "tags": []
+            },
+            {
+              "name": "get_ingested_document",
+              "signature": "def get_ingested_document(self, document_id: str) -> IngestedDocument | None",
+              "tags": []
+            },
+            {
+              "name": "get_slice",
+              "signature": "def get_slice(self, document_id: str, token_start: int, token_end: int) -> DocumentSlice | None",
+              "tags": []
+            },
+            {
+              "name": "get_token_count",
+              "signature": "def get_token_count(self, document_id: str) -> int | None",
+              "tags": []
+            },
+            {
+              "name": "ingest_document",
+              "signature": "def ingest_document(self, document_id: str, raw_text: str) -> IngestedDocument",
+              "tags": []
+            },
+            {
+              "name": "retriever",
+              "signature": "def retriever(self) -> MinHashLSHRetriever",
+              "tags": [
+                "property"
+              ]
+            }
+          ],
+          "name": "PlagiarismCorpus"
+        },
+        {
+          "bases": [],
+          "methods": [
+            {
+              "name": "check",
+              "signature": "def check(self, *, suspicious_document_id: str, suspicious_text: str, source_documents: Mapping[str, str] | None=None, strictness: StrictnessLevel=StrictnessLevel.STANDARD) -> PlagiarismVerdict",
+              "tags": []
+            },
+            {
+              "name": "corpus",
+              "signature": "def corpus(self) -> PlagiarismCorpus",
+              "tags": [
+                "property"
+              ]
+            },
+            {
+              "name": "index_source_documents",
+              "signature": "def index_source_documents(self, source_documents: Mapping[str, str]) -> None",
+              "tags": []
+            }
+          ],
+          "name": "PlagiarismPipeline"
+        }
+      ],
+      "functions": [
+        {
+          "name": "derive_document_id",
+          "signature": "def derive_document_id(raw_text: str) -> str",
+          "tags": []
+        }
+      ],
+      "imports": [
+        "plagiarism_engine.language_detection",
+        "plagiarism_engine.settings",
+        "plagiarism_engine.stage1_ingestion_retrieval.minhash_lsh_retriever",
+        "plagiarism_engine.stage1_ingestion_retrieval.text_ingestor",
+        "plagiarism_engine.stage1_ingestion_retrieval.tokenizer_chunker",
+        "plagiarism_engine.stage1_ingestion_retrieval.winnowing_fingerprinter",
+        "plagiarism_engine.stage2_candidate_verification.composer",
+        "plagiarism_engine.stage2_candidate_verification.idf_weighter",
+        "plagiarism_engine.stage3_local_alignment.orchestrator",
+        "plagiarism_engine.stage4_semantic_search.orchestrator",
+        "plagiarism_engine.stage4_semantic_search.segmentation",
+        "plagiarism_engine.stage6_ml_fusion"
+      ],
+      "module": "plagiarism_engine.orchestration.plagiarism_pipeline",
+      "path": "orchestration/plagiarism_pipeline.py",
+      "purpose": "Real Stage 1->2->3->4 plagiarism-detection pipeline composition.",
+      "settings_refs": [
+        "stage1",
+        "stage2",
+        "stage3",
+        "stage4"
+      ]
+    },
+    {
+      "classes": [],
+      "functions": [
+        {
+          "name": "run_deterministic_pipeline",
+          "signature": "def run_deterministic_pipeline(*, suspicious_text: str, source_texts: Sequence[str], strictness: StrictnessLevel=StrictnessLevel.STANDARD) -> PlagiarismVerdict",
+          "tags": []
+        }
+      ],
+      "imports": [
+        "plagiarism_engine.settings",
+        "plagiarism_engine.stage6_ml_fusion"
+      ],
+      "module": "plagiarism_engine.pipeline_runner",
+      "path": "pipeline_runner.py",
+      "purpose": "Deterministic CLI smoke pipeline runner.",
+      "settings_refs": [
+        "pipeline_runner.max_longest_common_run_tokens"
+      ]
+    },
+    {
+      "classes": [
+        {
+          "bases": [
+            "BaseModel"
+          ],
+          "methods": [],
+          "name": "AiTextSettings"
+        },
+        {
+          "bases": [
+            "BaseModel"
+          ],
+          "methods": [],
+          "name": "BatchSettings"
+        },
+        {
+          "bases": [
+            "BaseModel"
+          ],
+          "methods": [],
+          "name": "CLISettings"
+        },
+        {
+          "bases": [
+            "BaseModel"
+          ],
+          "methods": [],
+          "name": "LanguageDetectionSettings"
+        },
+        {
+          "bases": [
+            "BaseModel"
+          ],
+          "methods": [],
+          "name": "PipelineRunnerSettings"
+        },
+        {
+          "bases": [
+            "BaseSettings"
+          ],
+          "methods": [],
+          "name": "PlagEngineSettings"
+        },
+        {
+          "bases": [
+            "BaseModel"
+          ],
+          "methods": [],
+          "name": "Stage1Settings"
+        },
+        {
+          "bases": [
+            "BaseModel"
+          ],
+          "methods": [],
+          "name": "Stage2Settings"
+        },
+        {
+          "bases": [
+            "BaseModel"
+          ],
+          "methods": [],
+          "name": "Stage3Settings"
+        },
+        {
+          "bases": [
+            "BaseModel"
+          ],
+          "methods": [],
+          "name": "Stage4Settings"
+        },
+        {
+          "bases": [
+            "BaseModel"
+          ],
+          "methods": [],
+          "name": "Stage5Settings"
+        },
+        {
+          "bases": [
+            "BaseModel"
+          ],
+          "methods": [],
+          "name": "Stage6Settings"
+        },
+        {
+          "bases": [
+            "BaseModel"
+          ],
+          "methods": [],
+          "name": "StorageSettings"
+        },
+        {
+          "bases": [
+            "BaseModel"
+          ],
+          "methods": [],
+          "name": "WebSettings"
+        }
+      ],
+      "functions": [],
+      "imports": [],
+      "module": "plagiarism_engine.settings",
+      "path": "settings.py",
+      "purpose": "Centralized, env-overridable configuration for the plagiarism engine.",
+      "settings_refs": []
+    },
+    {
+      "classes": [],
+      "functions": [],
+      "imports": [
+        "plagiarism_engine.stage1_ingestion_retrieval.minhash_lsh_retriever",
+        "plagiarism_engine.stage1_ingestion_retrieval.redis_storage_backend",
+        "plagiarism_engine.stage1_ingestion_retrieval.text_ingestor",
+        "plagiarism_engine.stage1_ingestion_retrieval.tokenizer_chunker",
+        "plagiarism_engine.stage1_ingestion_retrieval.winnowing_fingerprinter"
+      ],
+      "module": "plagiarism_engine.stage1_ingestion_retrieval",
+      "path": "stage1_ingestion_retrieval/__init__.py",
+      "purpose": "Stage 1: deterministic ingestion, chunk retrieval, and fingerprinting.",
+      "settings_refs": []
+    },
+    {
+      "classes": [
+        {
+          "bases": [],
+          "methods": [],
+          "name": "ChunkMinHashSignature"
+        },
+        {
+          "bases": [],
+          "methods": [
+            {
+              "name": "add_to_bucket",
+              "signature": "def add_to_bucket(self, bucket_key: str, chunk_id: str) -> None",
+              "tags": []
+            },
+            {
+              "name": "delete_chunk_bucket_keys",
+              "signature": "def delete_chunk_bucket_keys(self, chunk_id: str) -> None",
+              "tags": []
+            },
+            {
+              "name": "delete_chunk_metadata",
+              "signature": "def delete_chunk_metadata(self, chunk_id: str) -> None",
+              "tags": []
+            },
+            {
+              "name": "delete_signature",
+              "signature": "def delete_signature(self, chunk_id: str) -> None",
+              "tags": []
+            },
+            {
+              "name": "get_bucket_members",
+              "signature": "def get_bucket_members(self, bucket_key: str) -> frozenset[str]",
+              "tags": []
+            },
+            {
+              "name": "load_chunk_bucket_keys",
+              "signature": "def load_chunk_bucket_keys(self, chunk_id: str) -> tuple[str, ...]",
+              "tags": []
+            },
+            {
+              "name": "load_chunk_metadata",
+              "signature": "def load_chunk_metadata(self, chunk_id: str) -> dict[str, MetadataValue] | None",
+              "tags": []
+            },
+            {
+              "name": "load_signature",
+              "signature": "def load_signature(self, chunk_id: str) -> ChunkMinHashSignature | None",
+              "tags": []
+            },
+            {
+              "name": "remove_from_bucket",
+              "signature": "def remove_from_bucket(self, bucket_key: str, chunk_id: str) -> None",
+              "tags": []
+            },
+            {
+              "name": "save_chunk_bucket_keys",
+              "signature": "def save_chunk_bucket_keys(self, chunk_id: str, bucket_keys: Sequence[str]) -> None",
+              "tags": []
+            },
+            {
+              "name": "save_chunk_metadata",
+              "signature": "def save_chunk_metadata(self, chunk_id: str, metadata: ChunkMetadata) -> None",
+              "tags": []
+            },
+            {
+              "name": "save_signature",
+              "signature": "def save_signature(self, signature: ChunkMinHashSignature) -> None",
+              "tags": []
+            }
+          ],
+          "name": "InMemoryStorageBackend"
+        },
+        {
+          "bases": [],
+          "methods": [],
+          "name": "LSHChunkCandidate"
+        },
+        {
+          "bases": [],
+          "methods": [
+            {
+              "name": "bucket_keys_for_signature",
+              "signature": "def bucket_keys_for_signature(self, signature: ChunkMinHashSignature) -> tuple[str, ...]",
+              "tags": []
+            },
+            {
+              "name": "build_signature",
+              "signature": "def build_signature(self, *, document_id: str, chunk_id: str, tokens_or_kgrams: Iterable[str]) -> ChunkMinHashSignature",
+              "tags": []
+            },
+            {
+              "name": "build_signature_for_chunk",
+              "signature": "def build_signature_for_chunk(self, chunk: TextChunk) -> ChunkMinHashSignature",
+              "tags": []
+            },
+            {
+              "name": "estimate_jaccard",
+              "signature": "def estimate_jaccard(self, left: ChunkMinHashSignature, right: ChunkMinHashSignature) -> float",
+              "tags": []
+            },
+            {
+              "name": "index_chunk",
+              "signature": "def index_chunk(self, signature: ChunkMinHashSignature, *, metadata: ChunkMetadata | None=None) -> None",
+              "tags": []
+            },
+            {
+              "name": "index_text_chunk",
+              "signature": "def index_text_chunk(self, chunk: TextChunk, *, metadata: ChunkMetadata | None=None) -> ChunkMinHashSignature",
+              "tags": []
+            },
+            {
+              "name": "max_candidates_per_query",
+              "signature": "def max_candidates_per_query(self) -> int",
+              "tags": [
+                "property"
+              ]
+            },
+            {
+              "name": "num_bands",
+              "signature": "def num_bands(self) -> int",
+              "tags": [
+                "property"
+              ]
+            },
+            {
+              "name": "num_perm",
+              "signature": "def num_perm(self) -> int",
+              "tags": [
+                "property"
+              ]
+            },
+            {
+              "name": "query",
+              "signature": "def query(self, signature: ChunkMinHashSignature, *, limit: int | None=None, include_self: bool=False) -> list[LSHChunkCandidate]",
+              "tags": []
+            },
+            {
+              "name": "query_text_chunk",
+              "signature": "def query_text_chunk(self, chunk: TextChunk, *, limit: int | None=None, include_self: bool=False) -> list[LSHChunkCandidate]",
+              "tags": []
+            },
+            {
+              "name": "remove_chunk",
+              "signature": "def remove_chunk(self, chunk_id: str) -> None",
+              "tags": []
+            },
+            {
+              "name": "rows_per_band",
+              "signature": "def rows_per_band(self) -> int",
+              "tags": [
+                "property"
+              ]
+            },
+            {
+              "name": "threshold",
+              "signature": "def threshold(self) -> float",
+              "tags": [
+                "property"
+              ]
+            }
+          ],
+          "name": "MinHashLSHRetriever"
+        },
+        {
+          "bases": [
+            "Protocol"
+          ],
+          "methods": [
+            {
+              "name": "add_to_bucket",
+              "signature": "def add_to_bucket(self, bucket_key: str, chunk_id: str) -> None",
+              "tags": []
+            },
+            {
+              "name": "delete_chunk_bucket_keys",
+              "signature": "def delete_chunk_bucket_keys(self, chunk_id: str) -> None",
+              "tags": []
+            },
+            {
+              "name": "delete_chunk_metadata",
+              "signature": "def delete_chunk_metadata(self, chunk_id: str) -> None",
+              "tags": []
+            },
+            {
+              "name": "delete_signature",
+              "signature": "def delete_signature(self, chunk_id: str) -> None",
+              "tags": []
+            },
+            {
+              "name": "get_bucket_members",
+              "signature": "def get_bucket_members(self, bucket_key: str) -> frozenset[str]",
+              "tags": []
+            },
+            {
+              "name": "load_chunk_bucket_keys",
+              "signature": "def load_chunk_bucket_keys(self, chunk_id: str) -> tuple[str, ...]",
+              "tags": []
+            },
+            {
+              "name": "load_chunk_metadata",
+              "signature": "def load_chunk_metadata(self, chunk_id: str) -> dict[str, MetadataValue] | None",
+              "tags": []
+            },
+            {
+              "name": "load_signature",
+              "signature": "def load_signature(self, chunk_id: str) -> ChunkMinHashSignature | None",
+              "tags": []
+            },
+            {
+              "name": "remove_from_bucket",
+              "signature": "def remove_from_bucket(self, bucket_key: str, chunk_id: str) -> None",
+              "tags": []
+            },
+            {
+              "name": "save_chunk_bucket_keys",
+              "signature": "def save_chunk_bucket_keys(self, chunk_id: str, bucket_keys: Sequence[str]) -> None",
+              "tags": []
+            },
+            {
+              "name": "save_chunk_metadata",
+              "signature": "def save_chunk_metadata(self, chunk_id: str, metadata: ChunkMetadata) -> None",
+              "tags": []
+            },
+            {
+              "name": "save_signature",
+              "signature": "def save_signature(self, signature: ChunkMinHashSignature) -> None",
+              "tags": []
+            }
+          ],
+          "name": "StorageBackend"
+        }
+      ],
+      "functions": [
+        {
+          "name": "build_default_storage_backend",
+          "signature": "def build_default_storage_backend(*, storage_settings: StorageSettings | None=None) -> StorageBackend",
+          "tags": []
+        }
+      ],
+      "imports": [
+        "plagiarism_engine.settings",
+        "plagiarism_engine.stage1_ingestion_retrieval.redis_storage_backend",
+        "plagiarism_engine.stage1_ingestion_retrieval.tokenizer_chunker"
+      ],
+      "module": "plagiarism_engine.stage1_ingestion_retrieval.minhash_lsh_retriever",
+      "path": "stage1_ingestion_retrieval/minhash_lsh_retriever.py",
+      "purpose": "Chunk-level MinHash LSH retrieval with injectable storage.",
+      "settings_refs": [
+        "stage1",
+        "storage"
+      ]
+    },
+    {
+      "classes": [
+        {
+          "bases": [],
+          "methods": [
+            {
+              "name": "add_to_bucket",
+              "signature": "def add_to_bucket(self, bucket_key: str, chunk_id: str) -> None",
+              "tags": []
+            },
+            {
+              "name": "delete_chunk_bucket_keys",
+              "signature": "def delete_chunk_bucket_keys(self, chunk_id: str) -> None",
+              "tags": []
+            },
+            {
+              "name": "delete_chunk_metadata",
+              "signature": "def delete_chunk_metadata(self, chunk_id: str) -> None",
+              "tags": []
+            },
+            {
+              "name": "delete_signature",
+              "signature": "def delete_signature(self, chunk_id: str) -> None",
+              "tags": []
+            },
+            {
+              "name": "get_bucket_members",
+              "signature": "def get_bucket_members(self, bucket_key: str) -> frozenset[str]",
+              "tags": []
+            },
+            {
+              "name": "load_chunk_bucket_keys",
+              "signature": "def load_chunk_bucket_keys(self, chunk_id: str) -> tuple[str, ...]",
+              "tags": []
+            },
+            {
+              "name": "load_chunk_metadata",
+              "signature": "def load_chunk_metadata(self, chunk_id: str) -> dict[str, MetadataValue] | None",
+              "tags": []
+            },
+            {
+              "name": "load_signature",
+              "signature": "def load_signature(self, chunk_id: str) -> ChunkMinHashSignature | None",
+              "tags": []
+            },
+            {
+              "name": "remove_from_bucket",
+              "signature": "def remove_from_bucket(self, bucket_key: str, chunk_id: str) -> None",
+              "tags": []
+            },
+            {
+              "name": "save_chunk_bucket_keys",
+              "signature": "def save_chunk_bucket_keys(self, chunk_id: str, bucket_keys: Sequence[str]) -> None",
+              "tags": []
+            },
+            {
+              "name": "save_chunk_metadata",
+              "signature": "def save_chunk_metadata(self, chunk_id: str, metadata: ChunkMetadata) -> None",
+              "tags": []
+            },
+            {
+              "name": "save_signature",
+              "signature": "def save_signature(self, signature: ChunkMinHashSignature) -> None",
+              "tags": []
+            }
+          ],
+          "name": "RedisStorageBackend"
+        }
+      ],
+      "functions": [],
+      "imports": [
+        "plagiarism_engine.settings",
+        "plagiarism_engine.stage1_ingestion_retrieval.minhash_lsh_retriever"
+      ],
+      "module": "plagiarism_engine.stage1_ingestion_retrieval.redis_storage_backend",
+      "path": "stage1_ingestion_retrieval/redis_storage_backend.py",
+      "purpose": "Redis-backed ``StorageBackend`` implementation for ``MinHashLSHRetriever``.",
+      "settings_refs": [
+        "storage"
+      ]
+    },
+    {
+      "classes": [
+        {
+          "bases": [],
+          "methods": [],
+          "name": "NormalizedDocument"
+        },
+        {
+          "bases": [],
+          "methods": [
+            {
+              "name": "homoglyph_map",
+              "signature": "def homoglyph_map(self) -> Mapping[str, str]",
+              "tags": [
+                "property"
+              ]
+            },
+            {
+              "name": "ingest",
+              "signature": "def ingest(self, document_id: str, raw_text: str) -> NormalizedDocument",
+              "tags": []
+            },
+            {
+              "name": "normalization_version",
+              "signature": "def normalization_version(self) -> str",
+              "tags": [
+                "property"
+              ]
+            }
+          ],
+          "name": "TextIngestor"
+        }
+      ],
+      "functions": [],
+      "imports": [
+        "plagiarism_engine.settings"
+      ],
+      "module": "plagiarism_engine.stage1_ingestion_retrieval.text_ingestor",
+      "path": "stage1_ingestion_retrieval/text_ingestor.py",
+      "purpose": "Deterministic text ingestion for Stage 1 retrieval.",
+      "settings_refs": [
+        "stage1"
+      ]
+    },
+    {
+      "classes": [
+        {
+          "bases": [],
+          "methods": [
+            {
+              "name": "build_chunk_id",
+              "signature": "def build_chunk_id(document_id: str, chunk_index: int) -> str",
+              "tags": [
+                "staticmethod"
+              ]
+            },
+            {
+              "name": "chunk",
+              "signature": "def chunk(self, document_id: str, tokens: Sequence[TokenSpan]) -> tuple[TextChunk, ...]",
+              "tags": []
+            },
+            {
+              "name": "chunk_size",
+              "signature": "def chunk_size(self) -> int",
+              "tags": [
+                "property"
+              ]
+            },
+            {
+              "name": "overlap",
+              "signature": "def overlap(self) -> int",
+              "tags": [
+                "property"
+              ]
+            },
+            {
+              "name": "stride",
+              "signature": "def stride(self) -> int",
+              "tags": [
+                "property"
+              ]
+            }
+          ],
+          "name": "SlidingWindowChunker"
+        },
+        {
+          "bases": [],
+          "methods": [],
+          "name": "TextChunk"
+        },
+        {
+          "bases": [],
+          "methods": [],
+          "name": "TokenSpan"
+        },
+        {
+          "bases": [],
+          "methods": [
+            {
+              "name": "tokenize",
+              "signature": "def tokenize(self, normalized_text: str) -> tuple[TokenSpan, ...]",
+              "tags": []
+            }
+          ],
+          "name": "UnicodeWordTokenizer"
+        }
+      ],
+      "functions": [],
+      "imports": [
+        "plagiarism_engine.settings"
+      ],
+      "module": "plagiarism_engine.stage1_ingestion_retrieval.tokenizer_chunker",
+      "path": "stage1_ingestion_retrieval/tokenizer_chunker.py",
+      "purpose": "Unicode tokenization and sliding-window chunking for Stage 1.",
+      "settings_refs": [
+        "stage1"
+      ]
+    },
+    {
+      "classes": [
+        {
+          "bases": [],
+          "methods": [],
+          "name": "KGramFingerprint"
+        },
+        {
+          "bases": [],
+          "methods": [
+            {
+              "name": "fingerprint",
+              "signature": "def fingerprint(self, document_id: str, tokens: Sequence[TokenSpan], *, granularity: str='paragraph') -> list[KGramFingerprint]",
+              "tags": []
+            },
+            {
+              "name": "generate_kgrams",
+              "signature": "def generate_kgrams(self, tokens: Sequence[TokenSpan]) -> tuple[tuple[str, int, int], ...]",
+              "tags": []
+            },
+            {
+              "name": "hash_kgram",
+              "signature": "def hash_kgram(self, kgram: str) -> int",
+              "tags": []
+            },
+            {
+              "name": "idf_weight_for",
+              "signature": "def idf_weight_for(self, kgram: str) -> float",
+              "tags": []
+            },
+            {
+              "name": "k",
+              "signature": "def k(self) -> int",
+              "tags": [
+                "property"
+              ]
+            },
+            {
+              "name": "should_suppress",
+              "signature": "def should_suppress(self, kgram: str) -> bool",
+              "tags": []
+            },
+            {
+              "name": "window_size",
+              "signature": "def window_size(self) -> int",
+              "tags": [
+                "property"
+              ]
+            }
+          ],
+          "name": "WinnowingFingerprinter"
+        }
+      ],
+      "functions": [],
+      "imports": [
+        "plagiarism_engine.settings",
+        "plagiarism_engine.stage1_ingestion_retrieval.tokenizer_chunker"
+      ],
+      "module": "plagiarism_engine.stage1_ingestion_retrieval.winnowing_fingerprinter",
+      "path": "stage1_ingestion_retrieval/winnowing_fingerprinter.py",
+      "purpose": "Localized Winnowing fingerprints for Stage 1.",
+      "settings_refs": [
+        "stage1"
+      ]
+    },
+    {
+      "classes": [],
+      "functions": [],
+      "imports": [
+        "plagiarism_engine.stage2_candidate_verification.chunk_stitcher",
+        "plagiarism_engine.stage2_candidate_verification.composer",
+        "plagiarism_engine.stage2_candidate_verification.idf_weighter",
+        "plagiarism_engine.stage2_candidate_verification.rkr_gst"
+      ],
+      "module": "plagiarism_engine.stage2_candidate_verification",
+      "path": "stage2_candidate_verification/__init__.py",
+      "purpose": "Stage 2: candidate verification and exact-match engine.",
+      "settings_refs": []
+    },
+    {
+      "classes": [
+        {
+          "bases": [],
+          "methods": [
+            {
+              "name": "max_window_tokens",
+              "signature": "def max_window_tokens(self) -> int",
+              "tags": [
+                "property"
+              ]
+            },
+            {
+              "name": "parse_chunk_id",
+              "signature": "def parse_chunk_id(chunk_id: str) -> ParsedChunkId",
+              "tags": [
+                "staticmethod"
+              ]
+            },
+            {
+              "name": "stitch_chunks",
+              "signature": "def stitch_chunks(self, chunks: Sequence[TextChunk], *, token_start: int | None=None, token_end: int | None=None) -> tuple[StitchedTokenWindow, ...]",
+              "tags": []
+            }
+          ],
+          "name": "BoundaryAwareChunkStitcher"
+        },
+        {
+          "bases": [],
+          "methods": [],
+          "name": "ParsedChunkId"
+        },
+        {
+          "bases": [],
+          "methods": [
+            {
+              "name": "global_to_local",
+              "signature": "def global_to_local(self, global_index: int) -> int",
+              "tags": []
+            },
+            {
+              "name": "local_to_global",
+              "signature": "def local_to_global(self, local_index: int) -> int",
+              "tags": []
+            },
+            {
+              "name": "token_count",
+              "signature": "def token_count(self) -> int",
+              "tags": [
+                "property"
+              ]
+            }
+          ],
+          "name": "StitchedTokenWindow"
+        }
+      ],
+      "functions": [],
+      "imports": [
+        "plagiarism_engine.settings",
+        "plagiarism_engine.stage1_ingestion_retrieval.tokenizer_chunker"
+      ],
+      "module": "plagiarism_engine.stage2_candidate_verification.chunk_stitcher",
+      "path": "stage2_candidate_verification/chunk_stitcher.py",
+      "purpose": "Boundary-aware stitching of overlapping Stage 1 chunks.",
+      "settings_refs": [
+        "stage2"
+      ]
+    },
+    {
+      "classes": [
+        {
+          "bases": [
+            "Protocol"
+          ],
+          "methods": [
+            {
+              "name": "get_chunk",
+              "signature": "def get_chunk(self, document_id: str, chunk_id: str) -> TextChunk | None",
+              "tags": []
+            }
+          ],
+          "name": "ChunkProvider"
+        },
+        {
+          "bases": [],
+          "methods": [],
+          "name": "Stage1Candidate"
+        },
+        {
+          "bases": [],
+          "methods": [
+            {
+              "name": "verify",
+              "signature": "def verify(self, candidates: Iterable[Stage1Candidate]) -> tuple[VerificationResult, ...]",
+              "tags": []
+            }
+          ],
+          "name": "VerificationComposer"
+        },
+        {
+          "bases": [],
+          "methods": [],
+          "name": "VerificationFeatures"
+        },
+        {
+          "bases": [],
+          "methods": [],
+          "name": "VerificationResult"
+        }
+      ],
+      "functions": [],
+      "imports": [
+        "plagiarism_engine.settings",
+        "plagiarism_engine.stage1_ingestion_retrieval.tokenizer_chunker",
+        "plagiarism_engine.stage2_candidate_verification.chunk_stitcher",
+        "plagiarism_engine.stage2_candidate_verification.idf_weighter",
+        "plagiarism_engine.stage2_candidate_verification.rkr_gst"
+      ],
+      "module": "plagiarism_engine.stage2_candidate_verification.composer",
+      "path": "stage2_candidate_verification/composer.py",
+      "purpose": "Stage 2 orchestration for candidate verification and exact matching.",
+      "settings_refs": [
+        "stage2"
+      ]
+    },
+    {
+      "classes": [
+        {
+          "bases": [],
+          "methods": [],
+          "name": "ExactTile"
+        },
+        {
+          "bases": [
+            "StrEnum"
+          ],
+          "methods": [],
+          "name": "RarityLabel"
+        },
+        {
+          "bases": [],
+          "methods": [
+            {
+              "name": "annotate_tiles",
+              "signature": "def annotate_tiles(self, raw_tiles: Iterable[RawTile]) -> tuple[ExactTile, ...]",
+              "tags": []
+            }
+          ],
+          "name": "StaticIDFWeighter"
+        }
+      ],
+      "functions": [],
+      "imports": [
+        "plagiarism_engine.settings",
+        "plagiarism_engine.stage2_candidate_verification.rkr_gst"
+      ],
+      "module": "plagiarism_engine.stage2_candidate_verification.idf_weighter",
+      "path": "stage2_candidate_verification/idf_weighter.py",
+      "purpose": "IDF annotation and structural weighting for exact-match tiles.",
+      "settings_refs": [
+        "stage2"
+      ]
+    },
+    {
+      "classes": [
+        {
+          "bases": [],
+          "methods": [],
+          "name": "EngineDiagnostics"
+        },
+        {
+          "bases": [],
+          "methods": [
+            {
+              "name": "find_tiles",
+              "signature": "def find_tiles(self, *, suspicious_window: StitchedTokenWindow, source_window: StitchedTokenWindow) -> RKRResult",
+              "tags": []
+            }
+          ],
+          "name": "RKRGSTEngine"
+        },
+        {
+          "bases": [],
+          "methods": [],
+          "name": "RKRResult"
+        },
+        {
+          "bases": [],
+          "methods": [],
+          "name": "RawTile"
+        }
+      ],
+      "functions": [],
+      "imports": [
+        "plagiarism_engine.settings",
+        "plagiarism_engine.stage2_candidate_verification.chunk_stitcher"
+      ],
+      "module": "plagiarism_engine.stage2_candidate_verification.rkr_gst",
+      "path": "stage2_candidate_verification/rkr_gst.py",
+      "purpose": "Running Karp-Rabin Greedy String Tiling exact-match engine.",
+      "settings_refs": [
+        "stage2"
+      ]
+    },
+    {
+      "classes": [],
+      "functions": [],
+      "imports": [
+        "plagiarism_engine.stage3_local_alignment.local_alignment",
+        "plagiarism_engine.stage3_local_alignment.orchestrator",
+        "plagiarism_engine.stage3_local_alignment.substitution",
+        "plagiarism_engine.stage3_local_alignment.syntactic_tree",
+        "plagiarism_engine.stage3_local_alignment.window_builder"
+      ],
+      "module": "plagiarism_engine.stage3_local_alignment",
+      "path": "stage3_local_alignment/__init__.py",
+      "purpose": "Stage 3: local alignment and syntactic tree similarity.",
+      "settings_refs": []
+    },
+    {
+      "classes": [
+        {
+          "bases": [
+            "StrEnum"
+          ],
+          "methods": [],
+          "name": "AlignmentMode"
+        },
+        {
+          "bases": [
+            "StrEnum"
+          ],
+          "methods": [],
+          "name": "AlignmentOperation"
+        },
+        {
+          "bases": [],
+          "methods": [],
+          "name": "AlignmentTraceStep"
+        },
+        {
+          "bases": [],
+          "methods": [
+            {
+              "name": "align",
+              "signature": "def align(self, suspicious_tokens: Sequence[str], source_tokens: Sequence[str], *, band_width: int | None=None) -> LocalAlignmentResult",
+              "tags": []
+            },
+            {
+              "name": "rolling_score_only",
+              "signature": "def rolling_score_only(self, suspicious_tokens: Sequence[str], source_tokens: Sequence[str]) -> LocalAlignmentResult",
+              "tags": []
+            },
+            {
+              "name": "smith_waterman_banded",
+              "signature": "def smith_waterman_banded(self, suspicious_tokens: Sequence[str], source_tokens: Sequence[str], *, band_width: int | None=None) -> LocalAlignmentResult",
+              "tags": []
+            },
+            {
+              "name": "smith_waterman_full",
+              "signature": "def smith_waterman_full(self, suspicious_tokens: Sequence[str], source_tokens: Sequence[str]) -> LocalAlignmentResult",
+              "tags": []
+            }
+          ],
+          "name": "LocalAlignmentEngine"
+        },
+        {
+          "bases": [],
+          "methods": [
+            {
+              "name": "skipped",
+              "signature": "def skipped(cls, *, mode: AlignmentMode, reason: SkipReason, warning: str) -> LocalAlignmentResult",
+              "tags": [
+                "classmethod"
+              ]
+            }
+          ],
+          "name": "LocalAlignmentResult"
+        },
+        {
+          "bases": [
+            "StrEnum"
+          ],
+          "methods": [],
+          "name": "SkipReason"
+        }
+      ],
+      "functions": [],
+      "imports": [
+        "plagiarism_engine.settings",
+        "plagiarism_engine.stage3_local_alignment.substitution"
+      ],
+      "module": "plagiarism_engine.stage3_local_alignment.local_alignment",
+      "path": "stage3_local_alignment/local_alignment.py",
+      "purpose": "Smith-Waterman local alignment engines for Stage 3.",
+      "settings_refs": [
+        "stage3"
+      ]
+    },
+    {
+      "classes": [
+        {
+          "bases": [],
+          "methods": [
+            {
+              "name": "align_pair",
+              "signature": "def align_pair(self, *, suspicious_document_id: str, source_document_id: str, anchors: Sequence[ExactTileLike]) -> Stage3Result",
+              "tags": []
+            },
+            {
+              "name": "run",
+              "signature": "def run(self, verification_results: Iterable[VerificationResultLike]) -> tuple[Stage3Result, ...]",
+              "tags": []
+            }
+          ],
+          "name": "AlignmentOrchestrator"
+        },
+        {
+          "bases": [],
+          "methods": [],
+          "name": "DocumentSlice"
+        },
+        {
+          "bases": [
+            "Protocol"
+          ],
+          "methods": [
+            {
+              "name": "get_slice",
+              "signature": "def get_slice(self, document_id: str, token_start: int, token_end: int) -> DocumentSlice | None",
+              "tags": []
+            },
+            {
+              "name": "get_token_count",
+              "signature": "def get_token_count(self, document_id: str) -> int | None",
+              "tags": []
+            }
+          ],
+          "name": "DocumentSliceStore"
+        },
+        {
+          "bases": [],
+          "methods": [],
+          "name": "Stage3Features"
+        },
+        {
+          "bases": [],
+          "methods": [],
+          "name": "Stage3Result"
+        },
+        {
+          "bases": [
+            "Protocol"
+          ],
+          "methods": [],
+          "name": "VerificationResultLike"
+        },
+        {
+          "bases": [],
+          "methods": [],
+          "name": "WindowAlignmentResult"
+        }
+      ],
+      "functions": [],
+      "imports": [
+        "plagiarism_engine.settings",
+        "plagiarism_engine.stage3_local_alignment.local_alignment",
+        "plagiarism_engine.stage3_local_alignment.syntactic_tree",
+        "plagiarism_engine.stage3_local_alignment.window_builder"
+      ],
+      "module": "plagiarism_engine.stage3_local_alignment.orchestrator",
+      "path": "stage3_local_alignment/orchestrator.py",
+      "purpose": "Stage 3 orchestration for local alignment and syntax features.",
+      "settings_refs": [
+        "stage3"
+      ]
+    },
+    {
+      "classes": [
+        {
+          "bases": [],
+          "methods": [],
+          "name": "SubstitutionDecision"
+        },
+        {
+          "bases": [],
+          "methods": [
+            {
+              "name": "decision",
+              "signature": "def decision(self, left_token: str, right_token: str) -> SubstitutionDecision",
+              "tags": []
+            },
+            {
+              "name": "max_match_score",
+              "signature": "def max_match_score(self) -> float",
+              "tags": [
+                "property"
+              ]
+            },
+            {
+              "name": "mismatch_penalty",
+              "signature": "def mismatch_penalty(self) -> float",
+              "tags": [
+                "property"
+              ]
+            },
+            {
+              "name": "score",
+              "signature": "def score(self, left_token: str, right_token: str) -> float",
+              "tags": []
+            },
+            {
+              "name": "subword_jaccard",
+              "signature": "def subword_jaccard(self, left_token: str, right_token: str) -> float",
+              "tags": []
+            }
+          ],
+          "name": "SubstitutionMatrix"
+        }
+      ],
+      "functions": [],
+      "imports": [
+        "plagiarism_engine.settings"
+      ],
+      "module": "plagiarism_engine.stage3_local_alignment.substitution",
+      "path": "stage3_local_alignment/substitution.py",
+      "purpose": "Token substitution scoring for Stage 3 local alignment.",
+      "settings_refs": [
+        "stage3"
+      ]
+    },
+    {
+      "classes": [
+        {
+          "bases": [],
+          "methods": [
+            {
+              "name": "compare",
+              "signature": "def compare(self, suspicious_root: TreeNodeLike | None, source_root: TreeNodeLike | None) -> TreeSimilarityResult",
+              "tags": []
+            }
+          ],
+          "name": "SyntacticTreeDistanceEngine"
+        },
+        {
+          "bases": [],
+          "methods": [],
+          "name": "SyntaxNode"
+        },
+        {
+          "bases": [
+            "StrEnum"
+          ],
+          "methods": [],
+          "name": "TreeComparisonMode"
+        },
+        {
+          "bases": [
+            "Protocol"
+          ],
+          "methods": [],
+          "name": "TreeNodeLike"
+        },
+        {
+          "bases": [],
+          "methods": [],
+          "name": "TreeSimilarityResult"
+        }
+      ],
+      "functions": [],
+      "imports": [
+        "plagiarism_engine.settings"
+      ],
+      "module": "plagiarism_engine.stage3_local_alignment.syntactic_tree",
+      "path": "stage3_local_alignment/syntactic_tree.py",
+      "purpose": "Syntactic tree similarity for Stage 3 alignment features.",
+      "settings_refs": [
+        "stage3"
+      ]
+    },
+    {
+      "classes": [
+        {
+          "bases": [],
+          "methods": [
+            {
+              "name": "source_length",
+              "signature": "def source_length(self) -> int",
+              "tags": [
+                "property"
+              ]
+            },
+            {
+              "name": "suspicious_length",
+              "signature": "def suspicious_length(self) -> int",
+              "tags": [
+                "property"
+              ]
+            }
+          ],
+          "name": "AlignmentFrame"
+        },
+        {
+          "bases": [
+            "StrEnum"
+          ],
+          "methods": [],
+          "name": "AlignmentWindowKind"
+        },
+        {
+          "bases": [],
+          "methods": [
+            {
+              "name": "build_windows",
+              "signature": "def build_windows(self, anchors: Iterable[ExactTileLike], *, document_token_counts: Mapping[str, int] | None=None) -> tuple[AlignmentFrame, ...]",
+              "tags": []
+            }
+          ],
+          "name": "AnchorDrivenWindowBuilder"
+        },
+        {
+          "bases": [],
+          "methods": [],
+          "name": "AnchorSpan"
+        },
+        {
+          "bases": [
+            "Protocol"
+          ],
+          "methods": [],
+          "name": "ExactTileLike"
+        }
+      ],
+      "functions": [],
+      "imports": [
+        "plagiarism_engine.settings"
+      ],
+      "module": "plagiarism_engine.stage3_local_alignment.window_builder",
+      "path": "stage3_local_alignment/window_builder.py",
+      "purpose": "Anchor-driven local-alignment window construction for Stage 3.",
+      "settings_refs": [
+        "stage3"
+      ]
+    },
+    {
+      "classes": [],
+      "functions": [],
+      "imports": [
+        "plagiarism_engine.stage4_semantic_search.ann_index",
+        "plagiarism_engine.stage4_semantic_search.calibration",
+        "plagiarism_engine.stage4_semantic_search.embedding_cache",
+        "plagiarism_engine.stage4_semantic_search.embedding_engine",
+        "plagiarism_engine.stage4_semantic_search.local_vector_index",
+        "plagiarism_engine.stage4_semantic_search.orchestrator",
+        "plagiarism_engine.stage4_semantic_search.redis_embedding_cache",
+        "plagiarism_engine.stage4_semantic_search.segmentation",
+        "plagiarism_engine.stage4_semantic_search.sentence_transformer_encoder"
+      ],
+      "module": "plagiarism_engine.stage4_semantic_search",
+      "path": "stage4_semantic_search/__init__.py",
+      "purpose": "Stage 4: semantic vector search and cross-lingual embedding layer.",
+      "settings_refs": []
+    },
+    {
+      "classes": [
+        {
+          "bases": [],
+          "methods": [
+            {
+              "name": "add_items",
+              "signature": "def add_items(self, vectors: Float32Matrix, ids: Sequence[int] | None=None) -> None",
+              "tags": []
+            },
+            {
+              "name": "count",
+              "signature": "def count(self) -> int",
+              "tags": [
+                "property"
+              ]
+            },
+            {
+              "name": "dimension",
+              "signature": "def dimension(self) -> int",
+              "tags": [
+                "property"
+              ]
+            },
+            {
+              "name": "load",
+              "signature": "def load(cls, path: str | Path, *, space: str | None=None, max_elements: int | None=None, stage4_settings: Stage4Settings | None=None) -> 'HnswVectorIndex'",
+              "tags": [
+                "classmethod"
+              ]
+            },
+            {
+              "name": "query",
+              "signature": "def query(self, vectors: Float32Matrix, *, top_k: int) -> tuple[tuple[VectorSearchResult, ...], ...]",
+              "tags": []
+            },
+            {
+              "name": "save",
+              "signature": "def save(self, path: str | Path) -> None",
+              "tags": []
+            },
+            {
+              "name": "space",
+              "signature": "def space(self) -> str",
+              "tags": [
+                "property"
+              ]
+            }
+          ],
+          "name": "HnswVectorIndex"
+        }
+      ],
+      "functions": [],
+      "imports": [
+        "plagiarism_engine.settings",
+        "plagiarism_engine.stage4_semantic_search.local_vector_index"
+      ],
+      "module": "plagiarism_engine.stage4_semantic_search.ann_index",
+      "path": "stage4_semantic_search/ann_index.py",
+      "purpose": "Persistent approximate nearest-neighbor (HNSW) index for Stage 4.",
+      "settings_refs": [
+        "stage4"
+      ]
+    },
+    {
+      "classes": [
+        {
+          "bases": [],
+          "methods": [],
+          "name": "CalibratedVectorMatch"
+        },
+        {
+          "bases": [],
+          "methods": [],
+          "name": "LanguagePairCalibration"
+        },
+        {
+          "bases": [],
+          "methods": [
+            {
+              "name": "calibrate",
+              "signature": "def calibrate(self, raw_similarity: float, *, query_language: str | None, candidate_language: str | None) -> tuple[float, float, str, str]",
+              "tags": []
+            },
+            {
+              "name": "filter_matches",
+              "signature": "def filter_matches(self, raw_matches: Sequence[VectorSearchResult], *, query_languages: Sequence[str | None], candidate_languages: Sequence[str | None], top_k: int) -> tuple[CalibratedVectorMatch, ...]",
+              "tags": []
+            }
+          ],
+          "name": "LanguagePairThresholdPolicy"
+        }
+      ],
+      "functions": [],
+      "imports": [
+        "plagiarism_engine.settings",
+        "plagiarism_engine.stage4_semantic_search.local_vector_index"
+      ],
+      "module": "plagiarism_engine.stage4_semantic_search.calibration",
+      "path": "stage4_semantic_search/calibration.py",
+      "purpose": "Language-pair calibration and thresholding for semantic vector matches.",
+      "settings_refs": [
+        "stage4"
+      ]
+    },
+    {
+      "classes": [
+        {
+          "bases": [],
+          "methods": [],
+          "name": "CacheLookupStats"
+        },
+        {
+          "bases": [
+            "Protocol"
+          ],
+          "methods": [
+            {
+              "name": "get_many",
+              "signature": "def get_many(self, keys: Sequence[str]) -> Mapping[str, Float32Vector]",
+              "tags": []
+            },
+            {
+              "name": "set_many",
+              "signature": "def set_many(self, items: Mapping[str, Float32Vector]) -> None",
+              "tags": []
+            }
+          ],
+          "name": "EmbeddingCacheBackend"
+        },
+        {
+          "bases": [],
+          "methods": [
+            {
+              "name": "build_key",
+              "signature": "def build_key(self, *, model_id: str, text: str, language_code: str | None=None) -> str",
+              "tags": []
+            },
+            {
+              "name": "build_keys",
+              "signature": "def build_keys(self, *, model_id: str, texts: Sequence[str], language_codes: Sequence[str | None]) -> tuple[str, ...]",
+              "tags": []
+            },
+            {
+              "name": "digest_algorithm",
+              "signature": "def digest_algorithm(self) -> str",
+              "tags": [
+                "property"
+              ]
+            },
+            {
+              "name": "namespace",
+              "signature": "def namespace(self) -> str",
+              "tags": [
+                "property"
+              ]
+            }
+          ],
+          "name": "EmbeddingCacheKeyBuilder"
+        },
+        {
+          "bases": [],
+          "methods": [
+            {
+              "name": "get_many",
+              "signature": "def get_many(self, keys: Sequence[str]) -> Mapping[str, Float32Vector]",
+              "tags": []
+            },
+            {
+              "name": "set_many",
+              "signature": "def set_many(self, items: Mapping[str, Float32Vector]) -> None",
+              "tags": []
+            }
+          ],
+          "name": "InMemoryEmbeddingCache"
+        }
+      ],
+      "functions": [
+        {
+          "name": "build_default_embedding_cache_backend",
+          "signature": "def build_default_embedding_cache_backend(*, storage_settings: StorageSettings | None=None) -> EmbeddingCacheBackend",
+          "tags": []
+        }
+      ],
+      "imports": [
+        "plagiarism_engine.settings",
+        "plagiarism_engine.stage4_semantic_search.redis_embedding_cache"
+      ],
+      "module": "plagiarism_engine.stage4_semantic_search.embedding_cache",
+      "path": "stage4_semantic_search/embedding_cache.py",
+      "purpose": "Embedding cache interfaces and deterministic cache-key construction.",
+      "settings_refs": [
+        "stage4",
+        "storage"
+      ]
+    },
+    {
+      "classes": [
+        {
+          "bases": [],
+          "methods": [
+            {
+              "name": "dimension",
+              "signature": "def dimension(self) -> int",
+              "tags": [
+                "property"
+              ]
+            },
+            {
+              "name": "encode",
+              "signature": "def encode(self, texts: Sequence[str]) -> Float32Matrix",
+              "tags": []
+            }
+          ],
+          "name": "DeterministicHashingEncoder"
+        },
+        {
+          "bases": [],
+          "methods": [],
+          "name": "EmbeddingBatch"
+        },
+        {
+          "bases": [],
+          "methods": [],
+          "name": "EmbeddingEngineResult"
+        },
+        {
+          "bases": [],
+          "methods": [],
+          "name": "EmbeddingPayload"
+        },
+        {
+          "bases": [],
+          "methods": [
+            {
+              "name": "token_count",
+              "signature": "def token_count(self) -> int",
+              "tags": [
+                "property"
+              ]
+            }
+          ],
+          "name": "EmbeddingRequest"
+        },
+        {
+          "bases": [],
+          "methods": [],
+          "name": "EmbeddingResult"
+        },
+        {
+          "bases": [],
+          "methods": [
+            {
+              "name": "embed",
+              "signature": "def embed(self, requests: Sequence[EmbeddingRequest]) -> EmbeddingEngineResult",
+              "tags": []
+            },
+            {
+              "name": "model_id",
+              "signature": "def model_id(self) -> str",
+              "tags": [
+                "property"
+              ]
+            },
+            {
+              "name": "plan_batches",
+              "signature": "def plan_batches(self, requests: Sequence[EmbeddingRequest]) -> tuple[EmbeddingBatch, ...]",
+              "tags": []
+            }
+          ],
+          "name": "VectorEmbeddingEngine"
+        },
+        {
+          "bases": [
+            "Protocol"
+          ],
+          "methods": [
+            {
+              "name": "encode",
+              "signature": "def encode(self, texts: Sequence[str]) -> Float32Matrix",
+              "tags": []
+            }
+          ],
+          "name": "VectorEncoder"
+        }
+      ],
+      "functions": [],
+      "imports": [
+        "plagiarism_engine.settings",
+        "plagiarism_engine.stage4_semantic_search.embedding_cache",
+        "plagiarism_engine.stage4_semantic_search.sentence_transformer_encoder"
+      ],
+      "module": "plagiarism_engine.stage4_semantic_search.embedding_engine",
+      "path": "stage4_semantic_search/embedding_engine.py",
+      "purpose": "Vector embedding batching, cache integration, and deterministic fallback encoder.",
+      "settings_refs": [
+        "stage4"
+      ]
+    },
+    {
+      "classes": [
+        {
+          "bases": [],
+          "methods": [
+            {
+              "name": "compute_similarity_matrix",
+              "signature": "def compute_similarity_matrix(self, query_vectors: Float32Matrix, candidate_vectors: Float32Matrix) -> Float32Matrix",
+              "tags": []
+            },
+            {
+              "name": "index_type",
+              "signature": "def index_type(self) -> VectorIndexType",
+              "tags": [
+                "property"
+              ]
+            },
+            {
+              "name": "search",
+              "signature": "def search(self, query_vectors: Float32Matrix, candidate_vectors: Float32Matrix, *, top_k: int, min_raw_similarity: float | None=None) -> tuple[VectorSearchResult, ...]",
+              "tags": []
+            }
+          ],
+          "name": "LocalVectorIndex"
+        },
+        {
+          "bases": [
+            "StrEnum"
+          ],
+          "methods": [],
+          "name": "VectorIndexType"
+        },
+        {
+          "bases": [],
+          "methods": [],
+          "name": "VectorSearchResult"
+        }
+      ],
+      "functions": [],
+      "imports": [
+        "plagiarism_engine.settings",
+        "plagiarism_engine.stage4_semantic_search.ann_index"
+      ],
+      "module": "plagiarism_engine.stage4_semantic_search.local_vector_index",
+      "path": "stage4_semantic_search/local_vector_index.py",
+      "purpose": "Local NumPy vector search index for Stage 4 semantic matching.",
+      "settings_refs": [
+        "stage4"
+      ]
+    },
+    {
+      "classes": [
+        {
+          "bases": [],
+          "methods": [
+            {
+              "name": "run",
+              "signature": "def run(self, pairs: Iterable[SemanticSearchPair]) -> tuple[Stage4Result, ...]",
+              "tags": []
+            },
+            {
+              "name": "search_pair",
+              "signature": "def search_pair(self, *, suspicious_scope: TextScope, source_scope: TextScope) -> Stage4Result",
+              "tags": []
+            }
+          ],
+          "name": "SemanticSearchOrchestrator"
+        },
+        {
+          "bases": [],
+          "methods": [],
+          "name": "SemanticSearchPair"
+        },
+        {
+          "bases": [],
+          "methods": [],
+          "name": "SemanticVectorMatch"
+        },
+        {
+          "bases": [],
+          "methods": [],
+          "name": "Stage4Features"
+        },
+        {
+          "bases": [],
+          "methods": [],
+          "name": "Stage4Result"
+        }
+      ],
+      "functions": [],
+      "imports": [
+        "plagiarism_engine.settings",
+        "plagiarism_engine.stage4_semantic_search.calibration",
+        "plagiarism_engine.stage4_semantic_search.embedding_engine",
+        "plagiarism_engine.stage4_semantic_search.local_vector_index",
+        "plagiarism_engine.stage4_semantic_search.segmentation"
+      ],
+      "module": "plagiarism_engine.stage4_semantic_search.orchestrator",
+      "path": "stage4_semantic_search/orchestrator.py",
+      "purpose": "Stage 4 orchestration for semantic vector search and cross-lingual matching.",
+      "settings_refs": [
+        "stage4"
+      ]
+    },
+    {
+      "classes": [
+        {
+          "bases": [],
+          "methods": [
+            {
+              "name": "get_many",
+              "signature": "def get_many(self, keys: Sequence[str]) -> Mapping[str, Float32Vector]",
+              "tags": []
+            },
+            {
+              "name": "set_many",
+              "signature": "def set_many(self, items: Mapping[str, Float32Vector]) -> None",
+              "tags": []
+            }
+          ],
+          "name": "RedisEmbeddingCacheBackend"
+        }
+      ],
+      "functions": [],
+      "imports": [
+        "plagiarism_engine.settings",
+        "plagiarism_engine.stage4_semantic_search.embedding_cache"
+      ],
+      "module": "plagiarism_engine.stage4_semantic_search.redis_embedding_cache",
+      "path": "stage4_semantic_search/redis_embedding_cache.py",
+      "purpose": "Redis-backed ``EmbeddingCacheBackend`` with TTL and max-size/LRU eviction.",
+      "settings_refs": [
+        "storage"
+      ]
+    },
+    {
+      "classes": [
+        {
+          "bases": [],
+          "methods": [
+            {
+              "name": "mode",
+              "signature": "def mode(self) -> SegmentationMode",
+              "tags": [
+                "property"
+              ]
+            },
+            {
+              "name": "split",
+              "signature": "def split(self, scope: TextScope) -> tuple[SemanticSegment, ...]",
+              "tags": []
+            }
+          ],
+          "name": "MultiGranularFrameSplitter"
+        },
+        {
+          "bases": [
+            "StrEnum"
+          ],
+          "methods": [],
+          "name": "SegmentationMode"
+        },
+        {
+          "bases": [],
+          "methods": [
+            {
+              "name": "token_count",
+              "signature": "def token_count(self) -> int",
+              "tags": [
+                "property"
+              ]
+            }
+          ],
+          "name": "SemanticSegment"
+        },
+        {
+          "bases": [],
+          "methods": [],
+          "name": "TextScope"
+        }
+      ],
+      "functions": [],
+      "imports": [
+        "plagiarism_engine.settings"
+      ],
+      "module": "plagiarism_engine.stage4_semantic_search.segmentation",
+      "path": "stage4_semantic_search/segmentation.py",
+      "purpose": "Multi-granular semantic segmentation for Stage 4.",
+      "settings_refs": [
+        "stage4"
+      ]
+    },
+    {
+      "classes": [
+        {
+          "bases": [],
+          "methods": [
+            {
+              "name": "device",
+              "signature": "def device(self) -> str",
+              "tags": [
+                "property"
+              ]
+            },
+            {
+              "name": "dimension",
+              "signature": "def dimension(self) -> int",
+              "tags": [
+                "property"
+              ]
+            },
+            {
+              "name": "encode",
+              "signature": "def encode(self, texts: Sequence[str]) -> Float32Matrix",
+              "tags": []
+            },
+            {
+              "name": "is_loaded",
+              "signature": "def is_loaded(self) -> bool",
+              "tags": [
+                "property"
+              ]
+            },
+            {
+              "name": "load",
+              "signature": "def load(self) -> None",
+              "tags": []
+            },
+            {
+              "name": "model_id",
+              "signature": "def model_id(self) -> str",
+              "tags": [
+                "property"
+              ]
+            }
+          ],
+          "name": "SentenceTransformerEncoder"
+        }
+      ],
+      "functions": [],
+      "imports": [
+        "plagiarism_engine.settings"
+      ],
+      "module": "plagiarism_engine.stage4_semantic_search.sentence_transformer_encoder",
+      "path": "stage4_semantic_search/sentence_transformer_encoder.py",
+      "purpose": "Real bi-encoder adapter backed by the ``sentence-transformers`` library.",
+      "settings_refs": [
+        "stage4"
+      ]
+    },
+    {
+      "classes": [],
+      "functions": [],
+      "imports": [
+        "plagiarism_engine.stage5_stylometry.anomaly_detector",
+        "plagiarism_engine.stage5_stylometry.author_profile",
+        "plagiarism_engine.stage5_stylometry.domain_filter",
+        "plagiarism_engine.stage5_stylometry.exceptions",
+        "plagiarism_engine.stage5_stylometry.feature_extractor",
+        "plagiarism_engine.stage5_stylometry.models",
+        "plagiarism_engine.stage5_stylometry.orchestrator",
+        "plagiarism_engine.stage5_stylometry.protocols",
+        "plagiarism_engine.stage5_stylometry.serialization"
+      ],
+      "module": "plagiarism_engine.stage5_stylometry",
+      "path": "stage5_stylometry/__init__.py",
+      "purpose": "Stage 5: intrinsic stylometry and author style verification.",
+      "settings_refs": []
+    },
+    {
+      "classes": [
+        {
+          "bases": [],
+          "methods": [
+            {
+              "name": "build_document_fingerprint",
+              "signature": "def build_document_fingerprint(self, *, document_id: str, vectors: Sequence[StylometricVector], excluded_token_count: int, total_token_count: int) -> DocumentStyleFingerprint",
+              "tags": []
+            },
+            {
+              "name": "classify_severity",
+              "signature": "def classify_severity(self, *, normalized_score: float) -> AnomalySeverity",
+              "tags": []
+            },
+            {
+              "name": "config",
+              "signature": "def config(self) -> StylometryConfig",
+              "tags": [
+                "property"
+              ]
+            },
+            {
+              "name": "cosine_distance",
+              "signature": "def cosine_distance(self, *, vector: FloatVector, centroid: FloatVector, valid_mask: Sequence[bool]) -> float",
+              "tags": []
+            },
+            {
+              "name": "distance",
+              "signature": "def distance(self, *, vector: StylometricVector, fingerprint: DocumentStyleFingerprint, metric: DistanceMetric | None=None) -> float",
+              "tags": []
+            },
+            {
+              "name": "feature_contributions",
+              "signature": "def feature_contributions(self, *, vector: StylometricVector, fingerprint: DocumentStyleFingerprint) -> Mapping[str, float]",
+              "tags": []
+            },
+            {
+              "name": "mahalanobis_distance",
+              "signature": "def mahalanobis_distance(self, *, vector: FloatVector, centroid: FloatVector, covariance: FloatMatrix, valid_mask: Sequence[bool], regularization: float | None=None) -> float",
+              "tags": []
+            },
+            {
+              "name": "robust_z_score_distance",
+              "signature": "def robust_z_score_distance(self, *, vector: FloatVector, center: FloatVector, scale: FloatVector, valid_mask: Sequence[bool]) -> float",
+              "tags": []
+            },
+            {
+              "name": "schema_compatible",
+              "signature": "def schema_compatible(self, *, left: FeatureSchema, right: FeatureSchema) -> bool",
+              "tags": []
+            },
+            {
+              "name": "score_chunks",
+              "signature": "def score_chunks(self, *, fingerprint: DocumentStyleFingerprint, chunk_profiles: Sequence[ChunkStyleProfile]) -> tuple[StyleAnomalyScore, ...]",
+              "tags": []
+            },
+            {
+              "name": "verify_author_profile",
+              "signature": "def verify_author_profile(self, *, document_fingerprint: DocumentStyleFingerprint, author_profile: AuthorStyleProfile | None) -> AuthorVerificationResult",
+              "tags": []
+            }
+          ],
+          "name": "StyleAnomalyDetector"
+        }
+      ],
+      "functions": [],
+      "imports": [
+        "plagiarism_engine.stage5_stylometry.exceptions",
+        "plagiarism_engine.stage5_stylometry.models"
+      ],
+      "module": "plagiarism_engine.stage5_stylometry.anomaly_detector",
+      "path": "stage5_stylometry/anomaly_detector.py",
+      "purpose": "Stylometric anomaly detection and author-profile verification.",
+      "settings_refs": []
+    },
+    {
+      "classes": [
+        {
+          "bases": [],
+          "methods": [
+            {
+              "name": "build_profile",
+              "signature": "def build_profile(self, *, author_id: str, profile_id: str, fingerprints: Sequence[DocumentStyleFingerprint], schema: FeatureSchema, profile_version: str) -> AuthorStyleProfile",
+              "tags": []
+            }
+          ],
+          "name": "AuthorProfileBuilder"
+        },
+        {
+          "bases": [],
+          "methods": [
+            {
+              "name": "compare",
+              "signature": "def compare(self, *, document_fingerprint: DocumentStyleFingerprint, author_profile: AuthorStyleProfile, metric: DistanceMetric) -> float",
+              "tags": []
+            },
+            {
+              "name": "normalized_similarity",
+              "signature": "def normalized_similarity(self, *, distance: float, metric: DistanceMetric) -> float",
+              "tags": []
+            },
+            {
+              "name": "profiles_compatible",
+              "signature": "def profiles_compatible(self, *, document_fingerprint: DocumentStyleFingerprint, author_profile: AuthorStyleProfile) -> bool",
+              "tags": []
+            },
+            {
+              "name": "verify_authorship",
+              "signature": "def verify_authorship(self, *, document_fingerprint: DocumentStyleFingerprint, author_profile: AuthorStyleProfile | None, metric: DistanceMetric=DistanceMetric.COSINE_DISTANCE, author_match_threshold: float=0.75, valid_mask: Sequence[bool] | None=None) -> AuthorVerificationResult",
+              "tags": []
+            }
+          ],
+          "name": "AuthorProfileComparator"
+        }
+      ],
+      "functions": [],
+      "imports": [
+        "plagiarism_engine.stage5_stylometry.exceptions",
+        "plagiarism_engine.stage5_stylometry.models"
+      ],
+      "module": "plagiarism_engine.stage5_stylometry.author_profile",
+      "path": "stage5_stylometry/author_profile.py",
+      "purpose": "Author profile comparison and offline profile construction helpers.",
+      "settings_refs": []
+    },
+    {
+      "classes": [
+        {
+          "bases": [],
+          "methods": [
+            {
+              "name": "build_style_windows",
+              "signature": "def build_style_windows(self, *, document_id: str, text: str, tokens: Sequence[str], spans: Sequence[StyleSpan], language: str | None=None) -> tuple[StyleWindow, ...]",
+              "tags": []
+            },
+            {
+              "name": "classify_document_spans",
+              "signature": "def classify_document_spans(self, *, document_id: str, text: str, tokens: Sequence[str], metadata: Mapping[str, str | int | float | bool]) -> tuple[StyleSpan, ...]",
+              "tags": []
+            },
+            {
+              "name": "config",
+              "signature": "def config(self) -> StylometryConfig",
+              "tags": [
+                "property"
+              ]
+            },
+            {
+              "name": "excluded_token_count",
+              "signature": "def excluded_token_count(self, *, spans: Sequence[StyleSpan]) -> int",
+              "tags": []
+            },
+            {
+              "name": "should_include_span",
+              "signature": "def should_include_span(self, *, span: StyleSpan) -> bool",
+              "tags": []
+            }
+          ],
+          "name": "StyleDomainFilter"
+        }
+      ],
+      "functions": [],
+      "imports": [
+        "plagiarism_engine.stage5_stylometry.models",
+        "plagiarism_engine.stage5_stylometry.protocols"
+      ],
+      "module": "plagiarism_engine.stage5_stylometry.domain_filter",
+      "path": "stage5_stylometry/domain_filter.py",
+      "purpose": "Domain-aware span filtering and stylometric window construction.",
+      "settings_refs": []
+    },
+    {
+      "classes": [
+        {
+          "bases": [
+            "Stage5StylometryError"
+          ],
+          "methods": [],
+          "name": "AuthorProfileUnavailableError"
+        },
+        {
+          "bases": [
+            "Stage5StylometryError"
+          ],
+          "methods": [],
+          "name": "FeatureExtractionError"
+        },
+        {
+          "bases": [
+            "Stage5StylometryError"
+          ],
+          "methods": [],
+          "name": "FeatureSchemaMismatchError"
+        },
+        {
+          "bases": [
+            "Stage5StylometryError"
+          ],
+          "methods": [],
+          "name": "InsufficientTextError"
+        },
+        {
+          "bases": [
+            "Exception"
+          ],
+          "methods": [],
+          "name": "Stage5StylometryError"
+        }
+      ],
+      "functions": [],
+      "imports": [],
+      "module": "plagiarism_engine.stage5_stylometry.exceptions",
+      "path": "stage5_stylometry/exceptions.py",
+      "purpose": "Stage 5 stylometry exception hierarchy.",
+      "settings_refs": []
+    },
+    {
+      "classes": [
+        {
+          "bases": [],
+          "methods": [
+            {
+              "name": "build_vector_from_feature_map",
+              "signature": "def build_vector_from_feature_map(self, *, vector_id: str, document_id: str, feature_map: Mapping[str, float], valid_feature_names: Sequence[str], token_count: int, sentence_count: int, character_count: int, domain: StyleDomain, language: str | None, feature_confidence: float) -> StylometricVector",
+              "tags": []
+            },
+            {
+              "name": "config",
+              "signature": "def config(self) -> StylometryConfig",
+              "tags": [
+                "property"
+              ]
+            },
+            {
+              "name": "default_feature_schema",
+              "signature": "def default_feature_schema(cls, *, config: StylometryConfig | None=None) -> FeatureSchema",
+              "tags": [
+                "classmethod"
+              ]
+            },
+            {
+              "name": "extract_window_vector",
+              "signature": "def extract_window_vector(self, *, window: StyleWindow) -> StylometricVector",
+              "tags": []
+            },
+            {
+              "name": "extract_window_vectors",
+              "signature": "def extract_window_vectors(self, *, windows: Sequence[StyleWindow]) -> tuple[StylometricVector, ...]",
+              "tags": []
+            },
+            {
+              "name": "feature_confidence",
+              "signature": "def feature_confidence(self, *, window: StyleWindow, feature_values: Mapping[str, float], valid_feature_count: int) -> float",
+              "tags": []
+            },
+            {
+              "name": "feature_schema",
+              "signature": "def feature_schema(self) -> FeatureSchema",
+              "tags": [
+                "property"
+              ]
+            },
+            {
+              "name": "function_word_features",
+              "signature": "def function_word_features(self, *, tokens: Sequence[str], language: str | None) -> Mapping[str, float]",
+              "tags": []
+            },
+            {
+              "name": "lexical_features",
+              "signature": "def lexical_features(self, *, tokens: Sequence[str], normalization_mode: LengthNormalizationMode) -> Mapping[str, float]",
+              "tags": []
+            },
+            {
+              "name": "pos_ngram_features",
+              "signature": "def pos_ngram_features(self, *, window: StyleWindow, n_values: Sequence[int]=(2, 3)) -> Mapping[str, float]",
+              "tags": []
+            },
+            {
+              "name": "punctuation_features",
+              "signature": "def punctuation_features(self, *, text: str, tokens: Sequence[str]) -> Mapping[str, float]",
+              "tags": []
+            },
+            {
+              "name": "structural_features",
+              "signature": "def structural_features(self, *, text: str, tokens: Sequence[str]) -> Mapping[str, float]",
+              "tags": []
+            }
+          ],
+          "name": "StylometricFeatureExtractor"
+        }
+      ],
+      "functions": [],
+      "imports": [
+        "plagiarism_engine.stage5_stylometry.exceptions",
+        "plagiarism_engine.stage5_stylometry.models",
+        "plagiarism_engine.stage5_stylometry.protocols"
+      ],
+      "module": "plagiarism_engine.stage5_stylometry.feature_extractor",
+      "path": "stage5_stylometry/feature_extractor.py",
+      "purpose": "Deterministic stylometric feature extraction for Stage 5.",
+      "settings_refs": []
+    },
+    {
+      "classes": [
+        {
+          "bases": [
+            "str",
+            "Enum"
+          ],
+          "methods": [],
+          "name": "AnomalySeverity"
+        },
+        {
+          "bases": [],
+          "methods": [],
+          "name": "AuthorStyleProfile"
+        },
+        {
+          "bases": [],
+          "methods": [],
+          "name": "AuthorVerificationResult"
+        },
+        {
+          "bases": [],
+          "methods": [],
+          "name": "ChunkStyleProfile"
+        },
+        {
+          "bases": [
+            "str",
+            "Enum"
+          ],
+          "methods": [],
+          "name": "DistanceMetric"
+        },
+        {
+          "bases": [],
+          "methods": [],
+          "name": "DocumentStyleFingerprint"
+        },
+        {
+          "bases": [
+            "str",
+            "Enum"
+          ],
+          "methods": [],
+          "name": "FeatureGroup"
+        },
+        {
+          "bases": [],
+          "methods": [],
+          "name": "FeatureSchema"
+        },
+        {
+          "bases": [
+            "str",
+            "Enum"
+          ],
+          "methods": [],
+          "name": "LengthNormalizationMode"
+        },
+        {
+          "bases": [],
+          "methods": [],
+          "name": "StyleAnomalyScore"
+        },
+        {
+          "bases": [
+            "str",
+            "Enum"
+          ],
+          "methods": [],
+          "name": "StyleDomain"
+        },
+        {
+          "bases": [],
+          "methods": [],
+          "name": "StyleSpan"
+        },
+        {
+          "bases": [],
+          "methods": [],
+          "name": "StyleWindow"
+        },
+        {
+          "bases": [],
+          "methods": [],
+          "name": "StylometricVector"
+        },
+        {
+          "bases": [],
+          "methods": [],
+          "name": "StylometryConfig"
+        },
+        {
+          "bases": [],
+          "methods": [],
+          "name": "StylometryDiagnostics"
+        },
+        {
+          "bases": [],
+          "methods": [],
+          "name": "StylometryResult"
+        }
+      ],
+      "functions": [],
+      "imports": [
+        "plagiarism_engine.settings"
+      ],
+      "module": "plagiarism_engine.stage5_stylometry.models",
+      "path": "stage5_stylometry/models.py",
+      "purpose": "Core data models for Stage 5 stylometry.",
+      "settings_refs": [
+        "stage5"
+      ]
+    },
+    {
+      "classes": [
+        {
+          "bases": [],
+          "methods": [
+            {
+              "name": "analyze_document",
+              "signature": "def analyze_document(self, *, document_id: str, author_id: str | None=None) -> StylometryResult",
+              "tags": []
+            },
+            {
+              "name": "build_feature_vector",
+              "signature": "def build_feature_vector(self, *, fingerprint: DocumentStyleFingerprint, anomaly_scores: Sequence[StyleAnomalyScore], author_profile_result_available: bool, diagnostics: StylometryDiagnostics) -> Mapping[str, float | int | bool | str]",
+              "tags": []
+            },
+            {
+              "name": "build_fingerprint",
+              "signature": "def build_fingerprint(self, *, document_id: str, chunk_profiles: Sequence[ChunkStyleProfile], excluded_token_count: int, total_token_count: int) -> DocumentStyleFingerprint",
+              "tags": []
+            },
+            {
+              "name": "build_windows",
+              "signature": "def build_windows(self, *, document_id: str, text: str, tokens: Sequence[str], spans: Sequence[StyleSpan], language: str | None) -> tuple[StyleWindow, ...]",
+              "tags": []
+            },
+            {
+              "name": "classify_domains",
+              "signature": "def classify_domains(self, *, document_id: str, text: str, tokens: Sequence[str], metadata: Mapping[str, str | int | float | bool]) -> tuple[StyleSpan, ...]",
+              "tags": []
+            },
+            {
+              "name": "compose_result",
+              "signature": "def compose_result(self, *, document_id: str, author_id: str | None, fingerprint: DocumentStyleFingerprint, chunk_profiles: Sequence[ChunkStyleProfile], anomaly_scores: Sequence[StyleAnomalyScore], author_profile: AuthorStyleProfile | None, diagnostics: StylometryDiagnostics) -> StylometryResult",
+              "tags": []
+            },
+            {
+              "name": "config",
+              "signature": "def config(self) -> StylometryConfig",
+              "tags": [
+                "property"
+              ]
+            },
+            {
+              "name": "config_digest",
+              "signature": "def config_digest(self) -> str",
+              "tags": []
+            },
+            {
+              "name": "extract_features",
+              "signature": "def extract_features(self, *, windows: Sequence[StyleWindow]) -> tuple[ChunkStyleProfile, ...]",
+              "tags": []
+            },
+            {
+              "name": "fetch_author_profile",
+              "signature": "def fetch_author_profile(self, *, author_id: str | None, fingerprint: DocumentStyleFingerprint) -> AuthorStyleProfile | None",
+              "tags": []
+            },
+            {
+              "name": "load_document",
+              "signature": "def load_document(self, *, document_id: str) -> tuple[str, tuple[str, ...], Mapping[str, str | int | float | bool]]",
+              "tags": []
+            },
+            {
+              "name": "score_anomalies",
+              "signature": "def score_anomalies(self, *, fingerprint: DocumentStyleFingerprint, chunk_profiles: Sequence[ChunkStyleProfile]) -> tuple[StyleAnomalyScore, ...]",
+              "tags": []
+            }
+          ],
+          "name": "StylometryOrchestrator"
+        }
+      ],
+      "functions": [],
+      "imports": [
+        "plagiarism_engine.stage5_stylometry.anomaly_detector",
+        "plagiarism_engine.stage5_stylometry.author_profile",
+        "plagiarism_engine.stage5_stylometry.domain_filter",
+        "plagiarism_engine.stage5_stylometry.exceptions",
+        "plagiarism_engine.stage5_stylometry.feature_extractor",
+        "plagiarism_engine.stage5_stylometry.models",
+        "plagiarism_engine.stage5_stylometry.protocols"
+      ],
+      "module": "plagiarism_engine.stage5_stylometry.orchestrator",
+      "path": "stage5_stylometry/orchestrator.py",
+      "purpose": "Stage 5 orchestration for intrinsic stylometry and author verification.",
+      "settings_refs": []
+    },
+    {
+      "classes": [
+        {
+          "bases": [
+            "Protocol"
+          ],
+          "methods": [
+            {
+              "name": "get_author_profile",
+              "signature": "def get_author_profile(self, *, author_id: str, domain: StyleDomain, language: str | None=None) -> AuthorStyleProfile | None",
+              "tags": []
+            },
+            {
+              "name": "list_author_profiles",
+              "signature": "def list_author_profiles(self, *, author_id: str) -> Sequence[AuthorStyleProfile]",
+              "tags": []
+            }
+          ],
+          "name": "AuthorProfileStore"
+        },
+        {
+          "bases": [
+            "Protocol"
+          ],
+          "methods": [
+            {
+              "name": "get_document_metadata",
+              "signature": "def get_document_metadata(self, *, document_id: str) -> Mapping[str, str | int | float | bool]",
+              "tags": []
+            },
+            {
+              "name": "get_document_text",
+              "signature": "def get_document_text(self, *, document_id: str) -> str",
+              "tags": []
+            },
+            {
+              "name": "get_document_tokens",
+              "signature": "def get_document_tokens(self, *, document_id: str) -> tuple[str, ...]",
+              "tags": []
+            }
+          ],
+          "name": "DocumentStyleScopeProvider"
+        },
+        {
+          "bases": [
+            "Protocol"
+          ],
+          "methods": [
+            {
+              "name": "get_pos_tags",
+              "signature": "def get_pos_tags(self, *, window: StyleWindow) -> tuple[str, ...] | None",
+              "tags": []
+            }
+          ],
+          "name": "POSTagProvider"
+        },
+        {
+          "bases": [
+            "Protocol"
+          ],
+          "methods": [
+            {
+              "name": "classify_spans",
+              "signature": "def classify_spans(self, *, document_id: str, text: str, tokens: Sequence[str], metadata: Mapping[str, str | int | float | bool]) -> Sequence[StyleSpan]",
+              "tags": []
+            }
+          ],
+          "name": "StyleDomainClassifier"
+        }
+      ],
+      "functions": [],
+      "imports": [
+        "plagiarism_engine.stage5_stylometry.models"
+      ],
+      "module": "plagiarism_engine.stage5_stylometry.protocols",
+      "path": "stage5_stylometry/protocols.py",
+      "purpose": "Injection protocols for Stage 5 stylometry.",
+      "settings_refs": []
+    },
+    {
+      "classes": [],
+      "functions": [
+        {
+          "name": "stylometry_result_to_dict",
+          "signature": "def stylometry_result_to_dict(result: StylometryResult) -> dict[str, Any]",
+          "tags": []
+        },
+        {
+          "name": "stylometry_result_to_json",
+          "signature": "def stylometry_result_to_json(result: StylometryResult, *, indent: int | None=None) -> str",
+          "tags": []
+        },
+        {
+          "name": "to_json_safe",
+          "signature": "def to_json_safe(value: object) -> object",
+          "tags": []
+        }
+      ],
+      "imports": [
+        "plagiarism_engine.stage5_stylometry.models"
+      ],
+      "module": "plagiarism_engine.stage5_stylometry.serialization",
+      "path": "stage5_stylometry/serialization.py",
+      "purpose": "Serialization helpers for Stage 5 stylometry outputs.",
+      "settings_refs": []
+    },
+    {
+      "classes": [],
+      "functions": [],
+      "imports": [
+        "plagiarism_engine.stage6_ml_fusion.ai_text_head",
+        "plagiarism_engine.stage6_ml_fusion.calibration",
+        "plagiarism_engine.stage6_ml_fusion.explanations",
+        "plagiarism_engine.stage6_ml_fusion.feature_aggregation",
+        "plagiarism_engine.stage6_ml_fusion.ml_engine",
+        "plagiarism_engine.stage6_ml_fusion.verdict_generator"
+      ],
+      "module": "plagiarism_engine.stage6_ml_fusion",
+      "path": "stage6_ml_fusion/__init__.py",
+      "purpose": "Stage 6: ML evidence fusion and final verdict generation.",
+      "settings_refs": []
+    },
+    {
+      "classes": [
+        {
+          "bases": [],
+          "methods": [],
+          "name": "AiTextBand"
+        },
+        {
+          "bases": [],
+          "methods": [],
+          "name": "AiTextCalibrationDecision"
+        },
+        {
+          "bases": [],
+          "methods": [],
+          "name": "AiTextHeadResult"
+        },
+        {
+          "bases": [
+            "str",
+            "Enum"
+          ],
+          "methods": [],
+          "name": "AiTextLabel"
+        },
+        {
+          "bases": [],
+          "methods": [
+            {
+              "name": "generate",
+              "signature": "def generate(self, *, ai_text_result: AiTextResult, document_id: str | None=None) -> AiTextHeadResult",
+              "tags": []
+            }
+          ],
+          "name": "AiTextVerdictGenerator"
+        }
+      ],
+      "functions": [
+        {
+          "name": "default_ai_text_feature_schema",
+          "signature": "def default_ai_text_feature_schema() -> FusionFeatureSchema",
+          "tags": []
+        }
+      ],
+      "imports": [
+        "plagiarism_engine.ai_text",
+        "plagiarism_engine.settings",
+        "plagiarism_engine.stage6_ml_fusion.explanations",
+        "plagiarism_engine.stage6_ml_fusion.feature_aggregation",
+        "plagiarism_engine.stage6_ml_fusion.ml_engine"
+      ],
+      "module": "plagiarism_engine.stage6_ml_fusion.ai_text_head",
+      "path": "stage6_ml_fusion/ai_text_head.py",
+      "purpose": "Additive Stage 6 \"ai-text\" verdict head.",
+      "settings_refs": [
+        "stage6"
+      ]
+    },
+    {
+      "classes": [
+        {
+          "bases": [],
+          "methods": [],
+          "name": "CalibrationDecision"
+        },
+        {
+          "bases": [
+            "str",
+            "Enum"
+          ],
+          "methods": [],
+          "name": "StrictnessLevel"
+        },
+        {
+          "bases": [],
+          "methods": [],
+          "name": "StrictnessProfile"
+        },
+        {
+          "bases": [],
+          "methods": [],
+          "name": "ThresholdBand"
+        },
+        {
+          "bases": [],
+          "methods": [
+            {
+              "name": "decide",
+              "signature": "def decide(self, *, probability: float, strictness: StrictnessLevel=StrictnessLevel.STANDARD) -> CalibrationDecision",
+              "tags": []
+            },
+            {
+              "name": "default_profiles",
+              "signature": "def default_profiles(cls) -> Mapping[StrictnessLevel, StrictnessProfile]",
+              "tags": [
+                "classmethod"
+              ]
+            }
+          ],
+          "name": "ThresholdCalibrator"
+        },
+        {
+          "bases": [
+            "str",
+            "Enum"
+          ],
+          "methods": [],
+          "name": "VerdictLabel"
+        }
+      ],
+      "functions": [],
+      "imports": [],
+      "module": "plagiarism_engine.stage6_ml_fusion.calibration",
+      "path": "stage6_ml_fusion/calibration.py",
+      "purpose": "Operating-point calibration for Stage 6 verdict decisions.",
+      "settings_refs": []
+    },
+    {
+      "classes": [
+        {
+          "bases": [],
+          "methods": [
+            {
+              "name": "build_explanation",
+              "signature": "def build_explanation(self, *, decision: CalibrationDecision, attributions: Sequence[FeatureAttribution], warnings: Sequence[str]=()) -> VerdictExplanation",
+              "tags": []
+            },
+            {
+              "name": "build_reasons",
+              "signature": "def build_reasons(self, *, attributions: Sequence[FeatureAttribution], max_reasons: int | None=None) -> tuple[ExplanationReason, ...]",
+              "tags": []
+            }
+          ],
+          "name": "ExplanationMapper"
+        },
+        {
+          "bases": [],
+          "methods": [],
+          "name": "ExplanationReason"
+        },
+        {
+          "bases": [],
+          "methods": [],
+          "name": "VerdictExplanation"
+        }
+      ],
+      "functions": [],
+      "imports": [
+        "plagiarism_engine.settings",
+        "plagiarism_engine.stage6_ml_fusion.calibration",
+        "plagiarism_engine.stage6_ml_fusion.feature_aggregation",
+        "plagiarism_engine.stage6_ml_fusion.ml_engine"
+      ],
+      "module": "plagiarism_engine.stage6_ml_fusion.explanations",
+      "path": "stage6_ml_fusion/explanations.py",
+      "purpose": "Human-readable explanation mapping for Stage 6 fusion decisions.",
+      "settings_refs": [
+        "stage6"
+      ]
+    },
+    {
+      "classes": [
+        {
+          "bases": [],
+          "methods": [],
+          "name": "AggregatedFeatureVector"
+        },
+        {
+          "bases": [],
+          "methods": [
+            {
+              "name": "aggregate",
+              "signature": "def aggregate(self, *, raw_features: Mapping[str, object]) -> AggregatedFeatureVector",
+              "tags": []
+            },
+            {
+              "name": "coerce_feature_value",
+              "signature": "def coerce_feature_value(value: object) -> float",
+              "tags": [
+                "staticmethod"
+              ]
+            },
+            {
+              "name": "default_schema",
+              "signature": "def default_schema(cls) -> FusionFeatureSchema",
+              "tags": [
+                "classmethod"
+              ]
+            },
+            {
+              "name": "schema",
+              "signature": "def schema(self) -> FusionFeatureSchema",
+              "tags": [
+                "property"
+              ]
+            },
+            {
+              "name": "validate_feature_range",
+              "signature": "def validate_feature_range(self, *, value: float, spec: FeatureSpec) -> float",
+              "tags": []
+            }
+          ],
+          "name": "FeatureAggregator"
+        },
+        {
+          "bases": [],
+          "methods": [],
+          "name": "FeatureSpec"
+        },
+        {
+          "bases": [
+            "str",
+            "Enum"
+          ],
+          "methods": [],
+          "name": "FeatureStage"
+        },
+        {
+          "bases": [],
+          "methods": [
+            {
+              "name": "feature_names",
+              "signature": "def feature_names(self) -> tuple[str, ...]",
+              "tags": [
+                "property"
+              ]
+            }
+          ],
+          "name": "FusionFeatureSchema"
+        },
+        {
+          "bases": [
+            "str",
+            "Enum"
+          ],
+          "methods": [],
+          "name": "ImputationStrategy"
+        },
+        {
+          "bases": [
+            "ValueError"
+          ],
+          "methods": [],
+          "name": "Stage6FeatureAggregationError"
+        }
+      ],
+      "functions": [],
+      "imports": [
+        "plagiarism_engine.settings"
+      ],
+      "module": "plagiarism_engine.stage6_ml_fusion.feature_aggregation",
+      "path": "stage6_ml_fusion/feature_aggregation.py",
+      "purpose": "Feature schema enforcement for Stage 6 ML evidence fusion.",
+      "settings_refs": [
+        "stage6"
+      ]
+    },
+    {
+      "classes": [
+        {
+          "bases": [],
+          "methods": [],
+          "name": "FeatureAttribution"
+        },
+        {
+          "bases": [
+            "Protocol"
+          ],
+          "methods": [
+            {
+              "name": "predict",
+              "signature": "def predict(self, *, features: AggregatedFeatureVector) -> ModelPrediction",
+              "tags": []
+            }
+          ],
+          "name": "MLFusionEngine"
+        },
+        {
+          "bases": [],
+          "methods": [],
+          "name": "ModelPrediction"
+        },
+        {
+          "bases": [],
+          "methods": [
+            {
+              "name": "model_id",
+              "signature": "def model_id(self) -> str",
+              "tags": [
+                "property"
+              ]
+            },
+            {
+              "name": "predict",
+              "signature": "def predict(self, *, features: AggregatedFeatureVector) -> ModelPrediction",
+              "tags": []
+            }
+          ],
+          "name": "RulesetFusionEngine"
+        },
+        {
+          "bases": [
+            "RulesetFusionEngine"
+          ],
+          "methods": [],
+          "name": "TreeEnsembleFusionEngine"
+        }
+      ],
+      "functions": [],
+      "imports": [
+        "plagiarism_engine.settings",
+        "plagiarism_engine.stage6_ml_fusion.feature_aggregation"
+      ],
+      "module": "plagiarism_engine.stage6_ml_fusion.ml_engine",
+      "path": "stage6_ml_fusion/ml_engine.py",
+      "purpose": "Inference wrappers for Stage 6 ML evidence fusion.",
+      "settings_refs": [
+        "stage6"
+      ]
+    },
+    {
+      "classes": [
+        {
+          "bases": [],
+          "methods": [],
+          "name": "PlagiarismVerdict"
+        },
+        {
+          "bases": [],
+          "methods": [
+            {
+              "name": "collect_raw_features",
+              "signature": "def collect_raw_features(self, *, stage1_results: Sequence[object]=(), stage2_results: Sequence[object]=(), stage3_results: Sequence[object]=(), stage4_results: Sequence[object]=(), stage5_results: Sequence[object]=(), raw_features: Mapping[str, object] | None=None) -> dict[str, float]",
+              "tags": []
+            },
+            {
+              "name": "generate",
+              "signature": "def generate(self, *, stage1_results: Sequence[object]=(), stage2_results: Sequence[object]=(), stage3_results: Sequence[object]=(), stage4_results: Sequence[object]=(), stage5_results: Sequence[object]=(), raw_features: Mapping[str, object] | None=None, strictness: StrictnessLevel=StrictnessLevel.STANDARD, document_id: str | None=None, source_document_id: str | None=None) -> PlagiarismVerdict",
+              "tags": []
+            }
+          ],
+          "name": "VerdictGenerator"
+        }
+      ],
+      "functions": [],
+      "imports": [
+        "plagiarism_engine.stage6_ml_fusion.calibration",
+        "plagiarism_engine.stage6_ml_fusion.explanations",
+        "plagiarism_engine.stage6_ml_fusion.feature_aggregation",
+        "plagiarism_engine.stage6_ml_fusion.ml_engine"
+      ],
+      "module": "plagiarism_engine.stage6_ml_fusion.verdict_generator",
+      "path": "stage6_ml_fusion/verdict_generator.py",
+      "purpose": "Final Stage 6 verdict orchestration.",
+      "settings_refs": []
+    },
+    {
+      "classes": [
+        {
+          "bases": [
+            "BaseModel"
+          ],
+          "methods": [],
+          "name": "AiTextResponse"
+        },
+        {
+          "bases": [
+            "BaseModel"
+          ],
+          "methods": [],
+          "name": "AttributionResponse"
+        },
+        {
+          "bases": [
+            "BaseModel"
+          ],
+          "methods": [],
+          "name": "DiagnosticsResponse"
+        },
+        {
+          "bases": [
+            "BaseModel"
+          ],
+          "methods": [],
+          "name": "FeatureSchemaResponse"
+        },
+        {
+          "bases": [
+            "BaseModel"
+          ],
+          "methods": [],
+          "name": "HealthResponse"
+        },
+        {
+          "bases": [
+            "BaseModel"
+          ],
+          "methods": [],
+          "name": "ReasonResponse"
+        },
+        {
+          "bases": [
+            "BaseModel"
+          ],
+          "methods": [],
+          "name": "ScanJSONRequest"
+        },
+        {
+          "bases": [
+            "BaseModel"
+          ],
+          "methods": [],
+          "name": "ScanResponse"
+        }
+      ],
+      "functions": [
+        {
+          "name": "enforce_total_request_size",
+          "signature": "async def enforce_total_request_size(request: Request, call_next: Any) -> Any",
+          "tags": []
+        },
+        {
+          "name": "health",
+          "signature": "async def health() -> HealthResponse",
+          "tags": []
+        },
+        {
+          "name": "http_exception_handler",
+          "signature": "async def http_exception_handler(_request: Request, exc: HTTPException) -> JSONResponse",
+          "tags": []
+        },
+        {
+          "name": "request_validation_exception_handler",
+          "signature": "async def request_validation_exception_handler(_request: Request, _exc: RequestValidationError) -> JSONResponse",
+          "tags": []
+        },
+        {
+          "name": "scan",
+          "signature": "async def scan(request: Request) -> ScanResponse | JSONResponse",
+          "tags": []
+        },
+        {
+          "name": "unhandled_exception_handler",
+          "signature": "async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse",
+          "tags": []
+        }
+      ],
+      "imports": [
+        "plagiarism_engine",
+        "plagiarism_engine.hybrid_pipeline",
+        "plagiarism_engine.orchestration",
+        "plagiarism_engine.pipeline_runner",
+        "plagiarism_engine.settings",
+        "plagiarism_engine.stage6_ml_fusion",
+        "plagiarism_engine.stage6_ml_fusion.ai_text_head"
+      ],
+      "module": "plagiarism_engine.web",
+      "path": "web.py",
+      "purpose": "Secure FastAPI wrapper for the plagiarism engine.",
+      "settings_refs": [
+        "web.max_input_bytes"
+      ]
+    }
+  ],
+  "package": "plagiarism_engine",
+  "source_root": "src/plagiarism_engine"
+}

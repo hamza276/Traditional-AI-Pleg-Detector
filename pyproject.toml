@@ -45,7 +45,7 @@ include = ["plagiarism_engine*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["src"]
+pythonpath = ["src", "tools"]
 addopts = "-ra --basetemp=.pytest_tmp/run"
 markers = [
   "real_model: needs network to download real sentence-transformer weights; skipped unless PLAGENGINE_RUN_REAL_MODEL_TESTS=1",

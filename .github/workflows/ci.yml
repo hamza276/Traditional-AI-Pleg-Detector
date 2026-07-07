@@ -6,6 +6,21 @@ on:
   pull_request:
 
 jobs:
+  repo-map-check:
+    name: Repo map freshness
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Check docs/REPO_MAP is up to date (stdlib-only, no deps needed)
+        run: python tools/repo_map.py --check
+
   test:
     name: Test (Python ${{ matrix.python-version }})
     runs-on: ubuntu-latest
