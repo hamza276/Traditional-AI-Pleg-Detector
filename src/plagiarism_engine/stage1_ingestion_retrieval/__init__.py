@@ -6,7 +6,9 @@ from .minhash_lsh_retriever import (
     LSHChunkCandidate,
     MinHashLSHRetriever,
     StorageBackend,
+    build_default_storage_backend,
 )
+from .redis_storage_backend import RedisStorageBackend
 from .text_ingestor import NormalizedDocument, TextIngestor
 from .tokenizer_chunker import (
     SlidingWindowChunker,
@@ -23,6 +25,7 @@ __all__ = [
     "LSHChunkCandidate",
     "MinHashLSHRetriever",
     "NormalizedDocument",
+    "RedisStorageBackend",
     "SlidingWindowChunker",
     "StorageBackend",
     "TextChunk",
@@ -30,4 +33,5 @@ __all__ = [
     "TokenSpan",
     "UnicodeWordTokenizer",
     "WinnowingFingerprinter",
+    "build_default_storage_backend",
 ]

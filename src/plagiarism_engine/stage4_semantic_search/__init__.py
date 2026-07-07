@@ -12,6 +12,7 @@ from .embedding_cache import (
     EmbeddingCacheKeyBuilder,
     Float32Vector,
     InMemoryEmbeddingCache,
+    build_default_embedding_cache_backend,
 )
 from .embedding_engine import (
     DeterministicHashingEncoder,
@@ -36,6 +37,7 @@ from .orchestrator import (
     Stage4Features,
     Stage4Result,
 )
+from .redis_embedding_cache import RedisEmbeddingCacheBackend
 from .segmentation import (
     MultiGranularFrameSplitter,
     SegmentationMode,
@@ -63,6 +65,7 @@ __all__ = [
     "LanguagePairThresholdPolicy",
     "LocalVectorIndex",
     "MultiGranularFrameSplitter",
+    "RedisEmbeddingCacheBackend",
     "SegmentationMode",
     "SemanticSearchOrchestrator",
     "SemanticSearchPair",
@@ -76,4 +79,5 @@ __all__ = [
     "VectorEncoder",
     "VectorIndexType",
     "VectorSearchResult",
+    "build_default_embedding_cache_backend",
 ]

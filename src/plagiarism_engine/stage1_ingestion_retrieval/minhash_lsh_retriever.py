@@ -10,7 +10,7 @@ from typing import Iterable, Mapping, Protocol, Sequence, runtime_checkable
 
 import mmh3
 
-from plagiarism_engine.settings import Stage1Settings, default_settings
+from plagiarism_engine.settings import Stage1Settings, StorageSettings, default_settings
 
 from .tokenizer_chunker import TextChunk
 
@@ -243,6 +243,36 @@ class InMemoryStorageBackend:
                 )
             if isinstance(value, float) and not math.isfinite(value):
                 raise ValueError("metadata float values must be finite.")
+
+
+def build_default_storage_backend(
+    *,
+    storage_settings: StorageSettings | None = None,
+) -> StorageBackend:
+    """Construct the ``StorageBackend`` selected by ``storage_settings``.
+
+    Defaults to :class:`InMemoryStorageBackend` (``"memory"``, the runtime
+    default -- nothing changes for callers who never configure
+    ``storage.retrieval_backend``). Selecting ``"redis"`` lazily imports and
+    constructs
+    :class:`~plagiarism_engine.stage1_ingestion_retrieval.redis_storage_backend.RedisStorageBackend`
+    so environments without the ``redis`` package never pay an import cost
+    unless ``"redis"`` is actually selected.
+
+    Raises:
+        ValueError: If ``storage_settings.retrieval_backend`` is not one of
+            ``"memory"`` or ``"redis"``.
+    """
+
+    resolved_settings = storage_settings or default_settings.storage
+    backend = resolved_settings.retrieval_backend
+    if backend == "memory":
+        return InMemoryStorageBackend()
+    if backend == "redis":
+        from .redis_storage_backend import RedisStorageBackend
+
+        return RedisStorageBackend(storage_settings=resolved_settings)
+    raise ValueError(f"unsupported storage.retrieval_backend: {backend!r}.")
 
 
 class MinHashLSHRetriever:

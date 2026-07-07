@@ -31,12 +31,13 @@ from plagiarism_engine.settings import (
     Stage2Settings,
     Stage3Settings,
     Stage4Settings,
+    StorageSettings,
     default_settings,
 )
 from plagiarism_engine.stage1_ingestion_retrieval.minhash_lsh_retriever import (
-    InMemoryStorageBackend,
     MinHashLSHRetriever,
     StorageBackend,
+    build_default_storage_backend,
 )
 from plagiarism_engine.stage1_ingestion_retrieval.text_ingestor import (
     NormalizedDocument,
@@ -117,9 +118,11 @@ class PlagiarismCorpus:
     ``get_slice``) directly, so an instance can be injected straight into
     ``VerificationComposer`` and ``AlignmentOrchestrator``.
 
-    ``storage_backend`` defaults to ``InMemoryStorageBackend`` but accepts any
-    ``StorageBackend`` implementation (e.g. a future Redis-backed one) via
-    constructor injection.
+    ``storage_backend`` defaults to the backend selected by
+    ``storage_settings.retrieval_backend`` (``"memory"`` -> the runtime
+    default ``InMemoryStorageBackend``; ``"redis"`` -> a lazily-constructed
+    ``RedisStorageBackend``), but accepts any ``StorageBackend``
+    implementation via direct constructor injection, which always wins.
     """
 
     def __init__(
@@ -127,6 +130,7 @@ class PlagiarismCorpus:
         *,
         storage_backend: StorageBackend | None = None,
         stage1_settings: Stage1Settings | None = None,
+        storage_settings: StorageSettings | None = None,
         language_detector: LanguageDetector | None = None,
         language_settings: LanguageDetectionSettings | None = None,
     ) -> None:
@@ -141,7 +145,8 @@ class PlagiarismCorpus:
             stage1_settings=resolved,
         )
         self._retriever = MinHashLSHRetriever(
-            storage_backend=storage_backend or InMemoryStorageBackend(),
+            storage_backend=storage_backend
+            or build_default_storage_backend(storage_settings=storage_settings),
             stage1_settings=resolved,
         )
         self._language_detector = language_detector or LangidLanguageDetector(
@@ -276,6 +281,7 @@ class PlagiarismPipeline:
         stage2_settings: Stage2Settings | None = None,
         stage3_settings: Stage3Settings | None = None,
         stage4_settings: Stage4Settings | None = None,
+        storage_settings: StorageSettings | None = None,
         semantic_orchestrator: SemanticSearchOrchestrator | None = None,
         verdict_generator: VerdictGenerator | None = None,
     ) -> None:
@@ -286,6 +292,7 @@ class PlagiarismPipeline:
         self._corpus = corpus or PlagiarismCorpus(
             storage_backend=storage_backend,
             stage1_settings=self._stage1_settings,
+            storage_settings=storage_settings,
         )
         self._semantic_orchestrator = semantic_orchestrator or SemanticSearchOrchestrator(
             stage4_settings=self._stage4_settings,
