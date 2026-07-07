@@ -16,6 +16,20 @@ from .feature_aggregation import (
     FusionFeatureSchema,
 )
 
+# Named direction vocabularies a RulesetFusionEngine instance can emit,
+# selected via its ``direction_scheme`` constructor argument. "plagiarism" is
+# the historical default (unchanged for every existing caller); "ai_text" is
+# additive, used only by stage6_ml_fusion.ai_text_head's own engine instance
+# so its attributions/explanations never claim to be about plagiarism.
+DIRECTION_SCHEMES: dict[str, tuple[str, str]] = {
+    "plagiarism": ("supports_plagiarism", "supports_originality"),
+    "ai_text": ("supports_ai_generated", "supports_human_written"),
+}
+
+VALID_ATTRIBUTION_DIRECTIONS: frozenset[str] = frozenset(
+    {"neutral"}.union(*DIRECTION_SCHEMES.values())
+)
+
 
 @dataclass(frozen=True, slots=True)
 class FeatureAttribution:
@@ -38,7 +52,7 @@ class FeatureAttribution:
             value = getattr(self, name)
             if not isinstance(value, (int, float)) or not math.isfinite(float(value)):
                 raise ValueError(f"{name} must be finite.")
-        if self.direction not in {"supports_plagiarism", "supports_originality", "neutral"}:
+        if self.direction not in VALID_ATTRIBUTION_DIRECTIONS:
             raise ValueError("direction must be a known attribution direction.")
 
 
@@ -91,6 +105,7 @@ class RulesetFusionEngine:
         feature_weights: Mapping[str, float] | None = None,
         bias: float | None = None,
         model_id: str | None = None,
+        direction_scheme: str = "plagiarism",
         stage6_settings: Stage6Settings | None = None,
     ) -> None:
         """Create a deterministic weighted-sum fusion engine.
@@ -106,6 +121,13 @@ class RulesetFusionEngine:
                 ``stage6_settings.ruleset_bias`` when omitted.
             model_id: Stable model identifier. Defaults to
                 ``stage6_settings.ruleset_model_id`` when omitted.
+            direction_scheme: Which named vocabulary (see
+                ``DIRECTION_SCHEMES``) ``predict()`` uses to label positive
+                vs. negative contributions. Defaults to ``"plagiarism"`` (the
+                historical ``"supports_plagiarism"``/``"supports_originality"``
+                strings), preserving every existing caller's behavior
+                exactly; ``stage6_ml_fusion.ai_text_head`` is the only
+                caller that passes ``"ai_text"``.
             stage6_settings: Optional settings override. Defaults to the
                 shared :data:`~plagiarism_engine.settings.default_settings`
                 Stage 6 group.
@@ -125,10 +147,15 @@ class RulesetFusionEngine:
             raise ValueError("bias must be finite.")
         if not isinstance(model_id, str) or not model_id.strip():
             raise ValueError("model_id must be a non-empty string.")
+        if direction_scheme not in DIRECTION_SCHEMES:
+            raise ValueError(f"unsupported direction_scheme: {direction_scheme!r}.")
         self._schema = schema
         self._feature_weights = dict(feature_weights or {})
         self._bias = float(bias)
         self._model_id = model_id
+        self._positive_direction, self._negative_direction = DIRECTION_SCHEMES[
+            direction_scheme
+        ]
         self._default_feature_weights = resolved_settings.ruleset_default_feature_weights
         self._default_feature_weight_fallback = (
             resolved_settings.ruleset_default_feature_weight_fallback
@@ -157,9 +184,9 @@ class RulesetFusionEngine:
             contribution = float(weight * normalized)
             raw_score += contribution
             if contribution > 0.0:
-                direction = "supports_plagiarism"
+                direction = self._positive_direction
             elif contribution < 0.0:
-                direction = "supports_originality"
+                direction = self._negative_direction
             else:
                 direction = "neutral"
             attributions.append(

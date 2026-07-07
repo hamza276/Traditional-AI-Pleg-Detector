@@ -10,7 +10,7 @@ from plagiarism_engine.settings import Stage6Settings, default_settings
 
 from .calibration import CalibrationDecision, VerdictLabel
 from .feature_aggregation import FeatureStage
-from .ml_engine import FeatureAttribution
+from .ml_engine import VALID_ATTRIBUTION_DIRECTIONS, FeatureAttribution
 
 
 @dataclass(frozen=True, slots=True)
@@ -34,7 +34,7 @@ class ExplanationReason:
             float(self.contribution)
         ):
             raise ValueError("contribution must be finite.")
-        if self.direction not in {"supports_plagiarism", "supports_originality", "neutral"}:
+        if self.direction not in VALID_ATTRIBUTION_DIRECTIONS:
             raise ValueError("direction must be a known attribution direction.")
 
 
@@ -170,9 +170,13 @@ class ExplanationMapper:
     def _message_for_attribution(self, attribution: FeatureAttribution) -> str:
         feature = attribution.feature_name
         value = attribution.raw_value
-        direction = (
-            "increases" if attribution.direction == "supports_plagiarism" else "decreases"
-        )
+        # Based on the contribution's sign directly (not a direction-string
+        # comparison) so this reads correctly under any direction_scheme --
+        # for the default "plagiarism" scheme this is exactly equivalent to
+        # the previous ``direction == "supports_plagiarism"`` check, since
+        # RulesetFusionEngine.predict() only ever assigns that string when
+        # contribution > 0.0.
+        direction = "increases" if attribution.contribution > 0.0 else "decreases"
 
         if attribution.stage == FeatureStage.STAGE1_RETRIEVAL:
             return (
@@ -198,6 +202,12 @@ class ExplanationMapper:
             return (
                 f"Stage 5 stylometry feature {feature}={value:.4g} {direction} the fused score "
                 "from author-style consistency or author-profile evidence."
+            )
+        if attribution.stage == FeatureStage.AI_TEXT_SIGNAL:
+            return (
+                f"ai_text feature {feature}={value:.4g} {direction} the fused score "
+                "from an untrained perplexity/burstiness/binoculars/stylometry "
+                "heuristic pending real training data."
             )
         return (
             f"Cross-stage feature {feature}={value:.4g} {direction} the fused score."

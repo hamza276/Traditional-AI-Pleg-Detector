@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import numpy as np
+import pytest
 
 from plagiarism_engine.stage6_ml_fusion.calibration import (
     StrictnessLevel,
@@ -50,6 +51,40 @@ def test_ruleset_fusion_engine_probability_is_bounded() -> None:
     assert 0.0 <= prediction.probability <= 1.0
     assert np.isfinite(prediction.raw_score)
     assert prediction.attributions
+
+
+def test_ruleset_fusion_engine_default_direction_scheme_is_unchanged() -> None:
+    """Regression guard for the additive ai_text direction_scheme parameter."""
+
+    aggregator = FeatureAggregator()
+    vector = aggregator.aggregate(
+        raw_features={"stage3_max_alignment_similarity": 0.9},
+    )
+
+    prediction = RulesetFusionEngine(schema=aggregator.schema).predict(features=vector)
+
+    positive = next(a for a in prediction.attributions if a.contribution > 0.0)
+    assert positive.direction == "supports_plagiarism"
+
+
+def test_ruleset_fusion_engine_ai_text_direction_scheme() -> None:
+    aggregator = FeatureAggregator()
+    vector = aggregator.aggregate(
+        raw_features={"stage3_max_alignment_similarity": 0.9},
+    )
+
+    prediction = RulesetFusionEngine(
+        schema=aggregator.schema,
+        direction_scheme="ai_text",
+    ).predict(features=vector)
+
+    positive = next(a for a in prediction.attributions if a.contribution > 0.0)
+    assert positive.direction == "supports_ai_generated"
+
+
+def test_ruleset_fusion_engine_rejects_unsupported_direction_scheme() -> None:
+    with pytest.raises(ValueError, match="direction_scheme"):
+        RulesetFusionEngine(direction_scheme="not-a-real-scheme")
 
 
 def test_threshold_calibrator_boundary_cases_use_existing_standard_enum() -> None:

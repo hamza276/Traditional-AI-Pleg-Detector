@@ -31,6 +31,10 @@ class FeatureStage(str, Enum):
     STAGE4_SEMANTIC = "stage4_semantic"
     STAGE5_STYLOMETRY = "stage5_stylometry"
     CROSS_STAGE = "cross_stage"
+    # Additive: features from the ai_text (machine-generated-text detection)
+    # package -- see stage6_ml_fusion.ai_text_head. Never used by the
+    # plagiarism FusionFeatureSchema/RulesetFusionEngine.
+    AI_TEXT_SIGNAL = "ai_text_signal"
 
 
 class ImputationStrategy(str, Enum):
