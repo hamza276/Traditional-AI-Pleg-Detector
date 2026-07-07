@@ -13,6 +13,7 @@ These tests assert two things:
 from __future__ import annotations
 
 from plagiarism_engine.settings import (
+    AiTextSettings,
     CLISettings,
     LanguageDetectionSettings,
     PlagEngineSettings,
@@ -213,6 +214,58 @@ def test_stage6_defaults_match_historical_hardcoded_values() -> None:
     }
     assert stage6.tree_ensemble_bias == -2.00
     assert stage6.tree_ensemble_model_id == "stage6.dummy_tree_ensemble.v1"
+
+
+def test_stage6_ai_text_head_defaults_are_untrained_placeholders() -> None:
+    """Additive: the Stage 6 ai-text head's own schema/fusion defaults."""
+
+    stage6 = default_settings.stage6
+    assert stage6.ai_text_ruleset_bias == -1.5
+    assert stage6.ai_text_ruleset_model_id == "stage6.ai_text_ruleset_fusion.v1"
+    assert stage6.ai_text_ruleset_default_feature_weight_fallback == 0.0
+    assert stage6.ai_text_ruleset_default_feature_weights == {
+        "ai_text_heuristic_probability": 3.0,
+        "ai_text_perplexity_zscore": 0.5,
+        "ai_text_burstiness_signal": 0.4,
+        "ai_text_binoculars_signal": 0.8,
+        "ai_text_stylometry_signal": 0.3,
+        "ai_text_confidence": 0.0,
+    }
+
+
+def test_ai_text_defaults_select_offline_mock_backends() -> None:
+    """The ai_text group must default to fully offline, deterministic backends."""
+
+    ai_text = default_settings.ai_text
+    assert ai_text.perplexity_backend == "mock"
+    assert ai_text.zero_shot_backend == "mock"
+    assert ai_text.min_tokens_for_scoring == 20
+    assert ai_text.max_tokens_for_scoring == 256
+    assert ai_text.confidence_token_reference == 200
+    assert ai_text.causal_lm_model_id == "distilgpt2"
+    assert ai_text.causal_lm_device == "cpu"
+    assert ai_text.binoculars_observer_model_id == "distilgpt2"
+    assert ai_text.binoculars_performer_model_id == "distilgpt2"
+    assert ai_text.heuristic_model_id == "ai_text.untrained_heuristic.v1"
+    assert ai_text.heuristic_feature_weights == {
+        "ai_text_perplexity_zscore": 0.35,
+        "ai_text_burstiness_signal": 0.25,
+        "ai_text_binoculars_signal": 0.90,
+        "ai_text_stylometry_signal": 0.15,
+    }
+
+
+def test_ai_text_settings_group_has_expected_type() -> None:
+    assert isinstance(default_settings.ai_text, AiTextSettings)
+
+
+def test_ai_text_env_override_changes_perplexity_backend(monkeypatch) -> None:
+    monkeypatch.setenv("PLAGENGINE_AI_TEXT__PERPLEXITY_BACKEND", "causal_lm")
+    fresh = PlagEngineSettings()
+    assert fresh.ai_text.perplexity_backend == "causal_lm"
+
+    unaffected = AiTextSettings()
+    assert unaffected.perplexity_backend == "mock"
 
 
 def test_cli_and_web_defaults_match_historical_hardcoded_values() -> None:

@@ -23,7 +23,8 @@ dependencies = [
   "sentence-transformers>=3.0,<4",
   "torch>=2.2,<3",
   "faiss-cpu>=1.9,<2",
-  "langid>=1.1,<2"
+  "langid>=1.1,<2",
+  "transformers>=4.40,<5"
 ]
 
 [project.optional-dependencies]

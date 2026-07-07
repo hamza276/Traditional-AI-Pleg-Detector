@@ -243,6 +243,21 @@ _RULESET_DEFAULT_FEATURE_WEIGHTS: dict[str, float] = {
 }
 
 
+_AI_TEXT_RULESET_DEFAULT_FEATURE_WEIGHTS: dict[str, float] = {
+    # Part A's own combined heuristic estimate is the dominant input; the raw
+    # constituent signals get smaller supporting weights so their
+    # attributions still surface in explanations. All weights here are
+    # untrained placeholders pending real labeled training data -- see
+    # ``plagiarism_engine.stage6_ml_fusion.ai_text_head``.
+    "ai_text_heuristic_probability": 3.0,
+    "ai_text_perplexity_zscore": 0.5,
+    "ai_text_burstiness_signal": 0.4,
+    "ai_text_binoculars_signal": 0.8,
+    "ai_text_stylometry_signal": 0.3,
+    "ai_text_confidence": 0.0,
+}
+
+
 class Stage6Settings(BaseModel):
     """Defaults for stage6_ml_fusion components."""
 
@@ -264,6 +279,16 @@ class Stage6Settings(BaseModel):
     tree_ensemble_bias: float = -2.00
     tree_ensemble_model_id: str = "stage6.dummy_tree_ensemble.v1"
 
+    # AiTextVerdictGenerator (additive ai-text verdict head; see
+    # stage6_ml_fusion.ai_text_head). Entirely separate schema/fusion engine
+    # from the plagiarism ruleset above -- never consulted by VerdictGenerator.
+    ai_text_ruleset_bias: float = -1.5
+    ai_text_ruleset_model_id: str = "stage6.ai_text_ruleset_fusion.v1"
+    ai_text_ruleset_default_feature_weight_fallback: float = 0.0
+    ai_text_ruleset_default_feature_weights: dict[str, float] = Field(
+        default_factory=lambda: dict(_AI_TEXT_RULESET_DEFAULT_FEATURE_WEIGHTS)
+    )
+
 
 class LanguageDetectionSettings(BaseModel):
     """Defaults for cross-stage language detection performed at ingestion."""
@@ -273,6 +298,61 @@ class LanguageDetectionSettings(BaseModel):
     # Documents shorter than this many characters are tagged unknown_language_code
     # instead of trusting an unreliable detection on too little text.
     min_text_length: int = 20
+
+
+_AI_TEXT_DEFAULT_HEURISTIC_FEATURE_WEIGHTS: dict[str, float] = {
+    # All four signals are defined (see heuristic_fusion.py) so that a
+    # HIGHER value means "more consistent with machine-generated text" under
+    # this heuristic's stated assumptions -- so every weight here is
+    # positive by construction, not independently tuned per-sign.
+    "ai_text_perplexity_zscore": 0.35,
+    "ai_text_burstiness_signal": 0.25,
+    "ai_text_binoculars_signal": 0.90,
+    "ai_text_stylometry_signal": 0.15,
+}
+
+
+class AiTextSettings(BaseModel):
+    """Defaults for the ``ai_text`` machine-generated-text detection package.
+
+    This entire group is additive scaffolding for a phase with NO GPU and NO
+    labeled training data available yet. Every backend defaults to a
+    deterministic, offline mock; every weight/bias below is an explicitly
+    untrained heuristic placeholder, not a calibrated model parameter. See
+    ``plagiarism_engine.ai_text`` package docstrings for the honesty
+    disclaimers this settings group backs.
+    """
+
+    # Cross-cutting cost/reliability bounds.
+    min_tokens_for_scoring: int = 20
+    max_tokens_for_scoring: int = 256
+    confidence_token_reference: int = 200
+
+    # PerplexityScorer backend selection. "mock" (default) is a deterministic,
+    # offline, no-weights stand-in; "causal_lm" selects the real, lazily
+    # loaded Hugging Face causal LM (only imports transformers/torch when
+    # actually used).
+    perplexity_backend: str = "mock"
+    causal_lm_model_id: str = "distilgpt2"
+    causal_lm_device: str = "cpu"
+
+    # ZeroShotDetector (Binoculars-style cross-perplexity) backend selection.
+    zero_shot_backend: str = "mock"
+    binoculars_observer_model_id: str = "distilgpt2"
+    binoculars_performer_model_id: str = "distilgpt2"
+
+    # Rough reference scales used only to normalize raw signals into a
+    # roughly [-1, 1] range before weighting -- NOT calibrated thresholds.
+    perplexity_reference: float = 40.0
+    burstiness_reference: float = 1.5
+
+    # Part A's own untrained heuristic fusion (ai_text.heuristic_fusion).
+    heuristic_model_id: str = "ai_text.untrained_heuristic.v1"
+    heuristic_bias: float = 0.0
+    heuristic_default_feature_weight_fallback: float = 0.0
+    heuristic_feature_weights: dict[str, float] = Field(
+        default_factory=lambda: dict(_AI_TEXT_DEFAULT_HEURISTIC_FEATURE_WEIGHTS)
+    )
 
 
 class CLISettings(BaseModel):
@@ -307,6 +387,7 @@ class PlagEngineSettings(BaseSettings):
     stage5: Stage5Settings = Field(default_factory=Stage5Settings)
     stage6: Stage6Settings = Field(default_factory=Stage6Settings)
     language: LanguageDetectionSettings = Field(default_factory=LanguageDetectionSettings)
+    ai_text: AiTextSettings = Field(default_factory=AiTextSettings)
     cli: CLISettings = Field(default_factory=CLISettings)
     web: WebSettings = Field(default_factory=WebSettings)
 
