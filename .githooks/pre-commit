@@ -1,0 +1,52 @@
+#!/bin/sh
+# Portable pre-commit hook: keep docs/REPO_MAP.{json,md} and CLAUDE.md's
+# generated block in sync with the code so they can never go stale.
+#
+# 1. Regenerate all three artifacts (tools/repo_map.py is stdlib-only, so
+#    this needs no virtualenv activation and no project dependencies).
+# 2. Re-stage them (a harmless no-op if nothing actually changed).
+# 3. Re-check: if anything is STILL stale (e.g. CLAUDE.md's REPO-MAP
+#    markers were removed or malformed so the generator can't update it),
+#    block the commit instead of silently letting it through.
+#
+# Enable with: git config core.hooksPath .githooks
+# (the session-start protocol in CLAUDE.md sets this automatically if unset)
+#
+# CI's `repo-map-check` job is the backstop for anyone who bypasses this
+# hook (e.g. `git commit --no-verify`).
+
+set -e
+
+REPO_ROOT=$(git rev-parse --show-toplevel)
+cd "$REPO_ROOT"
+
+# Find a Python that actually works -- don't just trust `command -v`. On
+# Windows, `python`/`python3` on PATH can be non-functional "Microsoft
+# Store" app-execution-alias stubs (this bites specifically inside git's
+# own hook-invocation shell, which may resolve PATH differently than an
+# interactive shell); `py` (the python.org Windows launcher) is a working
+# fallback there. On Linux/macOS `py` simply won't exist and is skipped.
+PYTHON=""
+for candidate in python3 python py; do
+    if command -v "$candidate" >/dev/null 2>&1 && "$candidate" -c "" >/dev/null 2>&1; then
+        PYTHON="$candidate"
+        break
+    fi
+done
+if [ -z "$PYTHON" ]; then
+    echo "pre-commit: no working Python 3 interpreter found (tried python3, python, py)." >&2
+    exit 1
+fi
+
+"$PYTHON" tools/repo_map.py
+git add docs/REPO_MAP.json docs/REPO_MAP.md CLAUDE.md
+
+if ! "$PYTHON" tools/repo_map.py --check; then
+    echo "" >&2
+    echo "pre-commit: docs/REPO_MAP.* or CLAUDE.md's generated block is still" >&2
+    echo "stale after regeneration. Fix tools/repo_map.py or CLAUDE.md's" >&2
+    echo "REPO-MAP markers, then retry the commit." >&2
+    exit 1
+fi
+
+exit 0
