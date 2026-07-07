@@ -27,10 +27,12 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_valida
 from starlette.datastructures import UploadFile as StarletteUploadFile
 
 from plagiarism_engine import __version__
+from plagiarism_engine.hybrid_pipeline import run_ai_text_head
 from plagiarism_engine.orchestration import PlagiarismPipeline, derive_document_id
 from plagiarism_engine.pipeline_runner import run_deterministic_pipeline
 from plagiarism_engine.settings import default_settings
 from plagiarism_engine.stage6_ml_fusion import FeatureAggregator, StrictnessLevel
+from plagiarism_engine.stage6_ml_fusion.ai_text_head import AiTextHeadResult
 
 
 LOGGER = logging.getLogger(__name__)
@@ -88,6 +90,7 @@ class ScanJSONRequest(BaseModel):
     source_texts: list[str] = Field(min_length=1)
     strictness: StrictnessLiteral = "standard"
     engine: EngineLiteral = "real"
+    ai_text: bool = False
 
 
 class AttributionResponse(BaseModel):
@@ -128,6 +131,28 @@ class DiagnosticsResponse(BaseModel):
     feature_count: int
     pipeline_warnings: list[str]
     within_review_margin: bool
+
+
+class AiTextResponse(BaseModel):
+    """Opt-in ai-text ("was this machine-generated") verdict head.
+
+    Untrained scaffolding pending real training data -- see
+    ``stage6_ml_fusion.ai_text_head`` and the ``ai_text`` package
+    docstrings. Never present in a response unless the request explicitly
+    opted in (``ai_text: true``); its absence never changes any other field.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    ai_generated_score: float
+    label: str | None
+    decision_text: str
+    abstained: bool
+    explanation_summary: str
+    reasons: list[ReasonResponse]
+    raw_features: dict[str, float]
+    model_id: str
+    warnings: list[str]
 
 
 class ScanResponse(BaseModel):
@@ -258,16 +283,28 @@ async def health() -> HealthResponse:
 
 
 @app.post("/api/v1/scan", response_model=ScanResponse)
-async def scan(request: Request) -> ScanResponse:
-    """Scan JSON text or multipart text files using the selected engine."""
+async def scan(request: Request) -> ScanResponse | JSONResponse:
+    """Scan JSON text or multipart text files using the selected engine.
+
+    When the request opts in with ``"ai_text": true`` (JSON) or an
+    ``ai_text`` multipart field, the response also carries an ``ai_text``
+    key (see :class:`AiTextResponse`) alongside the unchanged plagiarism
+    fields, returned as a plain ``JSONResponse`` so ``response_model``
+    validation/filtering (correctly scoped to :class:`ScanResponse`) does
+    not reject the extra key. When not opted in (the default), the response
+    is the exact same validated ``ScanResponse`` as before this field
+    existed.
+    """
 
     content_type = request.headers.get("content-type", "").casefold()
     if "multipart/form-data" in content_type:
-        suspicious_text, source_texts, strictness, engine = await _parse_multipart_scan(
-            request
+        suspicious_text, source_texts, strictness, engine, ai_text = (
+            await _parse_multipart_scan(request)
         )
     elif "application/json" in content_type or not content_type:
-        suspicious_text, source_texts, strictness, engine = await _parse_json_scan(request)
+        suspicious_text, source_texts, strictness, engine, ai_text = (
+            await _parse_json_scan(request)
+        )
     else:
         raise HTTPException(
             status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
@@ -290,7 +327,18 @@ async def scan(request: Request) -> ScanResponse:
             strictness=strictness,
         )
         runner_mode = _DETERMINISTIC_ENGINE_RUNNER_MODE
-    return _build_scan_response(verdict=verdict, runner_mode=runner_mode)
+    response = _build_scan_response(verdict=verdict, runner_mode=runner_mode)
+    if not ai_text:
+        return response
+
+    ai_text_head = await asyncio.to_thread(
+        run_ai_text_head,
+        suspicious_text=suspicious_text,
+        document_id=verdict.document_id,
+    )
+    payload = response.model_dump()
+    payload["ai_text"] = _build_ai_text_response(ai_text_head).model_dump()
+    return JSONResponse(content=payload)
 
 
 def _run_real_pipeline(
@@ -320,7 +368,7 @@ def _run_real_pipeline(
 
 async def _parse_json_scan(
     request: Request,
-) -> tuple[str, tuple[str, ...], StrictnessLevel, str]:
+) -> tuple[str, tuple[str, ...], StrictnessLevel, str, bool]:
     """Parse and validate a JSON scan request."""
 
     try:
@@ -349,12 +397,13 @@ async def _parse_json_scan(
         tuple(parsed.source_texts),
         _parse_strictness(parsed.strictness),
         parsed.engine,
+        parsed.ai_text,
     )
 
 
 async def _parse_multipart_scan(
     request: Request,
-) -> tuple[str, tuple[str, ...], StrictnessLevel, str]:
+) -> tuple[str, tuple[str, ...], StrictnessLevel, str, bool]:
     """Parse and validate a multipart scan request."""
 
     try:
@@ -369,6 +418,7 @@ async def _parse_multipart_scan(
     source_uploads = form.getlist("source_files")
     strictness_value = form.get("strictness", "standard")
     engine_value = form.get("engine", "real")
+    ai_text_value = form.get("ai_text", "false")
 
     if not isinstance(suspicious_upload, StarletteUploadFile):
         raise HTTPException(
@@ -392,6 +442,11 @@ async def _parse_multipart_scan(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail="Invalid engine value.",
         )
+    if not isinstance(ai_text_value, str):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Invalid ai_text value.",
+        )
 
     max_bytes = _max_input_bytes()
     suspicious_text = await _read_upload_text_limited(
@@ -412,6 +467,7 @@ async def _parse_multipart_scan(
         tuple(source_texts),
         _parse_strictness(strictness_value),
         _parse_engine(engine_value),
+        _parse_bool_field(ai_text_value),
     )
 
 
@@ -491,6 +547,12 @@ def _parse_engine(value: str) -> str:
     return value
 
 
+def _parse_bool_field(value: str) -> bool:
+    """Parse a multipart string field ('true'/'1'/'yes', case-insensitive) as a bool."""
+
+    return value.strip().casefold() in {"true", "1", "yes"}
+
+
 def _build_scan_response(*, verdict: Any, runner_mode: str) -> ScanResponse:
     """Convert a Stage 6 verdict into a response-model-validated payload."""
 
@@ -555,6 +617,42 @@ def _build_scan_response(*, verdict: Any, runner_mode: str) -> ScanResponse:
             within_review_margin=bool(verdict.decision.within_review_margin),
         ),
         warnings=[str(warning) for warning in verdict.warnings],
+    )
+
+
+def _build_ai_text_response(ai_text_head: AiTextHeadResult) -> AiTextResponse:
+    """Convert an AiTextHeadResult into a response-model-validated payload.
+
+    Untrained scaffolding: see ``stage6_ml_fusion.ai_text_head`` and the
+    ``ai_text`` package docstrings -- never an accuracy claim.
+    """
+
+    reasons = [
+        ReasonResponse(
+            feature=str(reason.feature_name),
+            stage=str(reason.stage.value),
+            message=str(reason.message),
+            contribution=_rounded_float(reason.contribution),
+            direction=str(reason.direction),
+        )
+        for reason in ai_text_head.explanation.reasons
+    ]
+    raw_features = {
+        str(key): _rounded_float(value)
+        for key, value in sorted(
+            ai_text_head.raw_features.items(), key=lambda item: str(item[0])
+        )
+    }
+    return AiTextResponse(
+        ai_generated_score=_rounded_float(ai_text_head.ai_generated_score),
+        label=ai_text_head.label.value if ai_text_head.label is not None else None,
+        decision_text=str(ai_text_head.decision_text),
+        abstained=bool(ai_text_head.abstained),
+        explanation_summary=str(ai_text_head.explanation.summary),
+        reasons=reasons,
+        raw_features=raw_features,
+        model_id=str(ai_text_head.prediction.model_id),
+        warnings=[str(warning) for warning in ai_text_head.warnings],
     )
 
 
@@ -627,6 +725,7 @@ __all__ = [
     "app",
     "health",
     "scan",
+    "AiTextResponse",
     "HealthResponse",
     "ScanJSONRequest",
     "ScanResponse",

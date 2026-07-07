@@ -47,10 +47,12 @@ from typing import Any, Mapping
 import numpy as np
 
 from plagiarism_engine import __version__
+from plagiarism_engine.hybrid_pipeline import run_ai_text_head
 from plagiarism_engine.orchestration import PlagiarismPipeline, derive_document_id
 from plagiarism_engine.pipeline_runner import run_deterministic_pipeline
 from plagiarism_engine.settings import default_settings
 from plagiarism_engine.stage6_ml_fusion import StrictnessLevel
+from plagiarism_engine.stage6_ml_fusion.ai_text_head import AiTextHeadResult
 
 _REAL_ENGINE_RUNNER_MODE = "real_pipeline"
 _DETERMINISTIC_ENGINE_RUNNER_MODE = "deterministic_cli_smoke"
@@ -306,6 +308,22 @@ def _build_parser() -> argparse.ArgumentParser:
         help="Allow overwriting an existing --out file.",
     )
 
+    parser.add_argument(
+        "--hybrid",
+        "--ai-text",
+        dest="hybrid",
+        action="store_true",
+        default=False,
+        help=(
+            "Also run the additive, opt-in ai-text ('was this "
+            "machine-generated') detection stage and include its result "
+            "under an 'ai_text' key in the output. Uses an untrained "
+            "heuristic (perplexity/burstiness/binoculars/stylometry "
+            "signals) pending real training data; never changes the "
+            "plagiarism verdict. Off by default."
+        ),
+    )
+
     return parser
 
 
@@ -366,6 +384,17 @@ def main(argv: list[str] | None = None) -> None:
         # Never let raw exception text leak file contents.
         _die(f"Pipeline error: {type(exc).__name__}.")
 
+    # --- optional, opt-in ai-text stage (never runs unless --hybrid/--ai-text) --
+    ai_text_head: AiTextHeadResult | None = None
+    if args.hybrid:
+        try:
+            ai_text_head = run_ai_text_head(
+                suspicious_text=suspicious_text,
+                document_id=verdict.document_id,
+            )
+        except Exception as exc:  # noqa: BLE001
+            _die(f"AI-text pipeline error: {type(exc).__name__}.")
+
     # --- build JSON payload ------------------------------------------------
     payload = _build_payload(
         verdict=verdict,
@@ -373,6 +402,7 @@ def main(argv: list[str] | None = None) -> None:
         source_paths=source_paths,
         strictness=args.strictness,
         runner_mode=runner_mode,
+        ai_text_head=ai_text_head,
     )
 
     indent = 2 if args.pretty else None
@@ -417,8 +447,14 @@ def _build_payload(
     source_paths: list[pathlib.Path],
     strictness: str,
     runner_mode: str,
+    ai_text_head: AiTextHeadResult | None = None,
 ) -> dict[str, Any]:
-    """Convert a PlagiarismVerdict into a flat, JSON-serialisable dict."""
+    """Convert a PlagiarismVerdict into a flat, JSON-serialisable dict.
+
+    When ``ai_text_head`` is ``None`` (the default -- ``--hybrid``/
+    ``--ai-text`` was not passed), the returned payload is identical to the
+    pre-hybrid payload shape: no ``"ai_text"`` key is added.
+    """
 
     # Core verdict fields
     calibrated_probability: float = verdict.decision.probability
@@ -455,7 +491,7 @@ def _build_payload(
         for r in verdict.explanation.reasons
     ]
 
-    return {
+    payload: dict[str, Any] = {
         # Primary verdict
         "verdict": verdict.label.value,
         "probability": round(float(verdict.probability), 6),
@@ -491,6 +527,40 @@ def _build_payload(
         },
         # Warnings
         "warnings": list(verdict.warnings),
+    }
+    if ai_text_head is not None:
+        payload["ai_text"] = _build_ai_text_payload(ai_text_head)
+    return payload
+
+
+def _build_ai_text_payload(ai_text_head: AiTextHeadResult) -> dict[str, Any]:
+    """Convert an AiTextHeadResult into a flat, JSON-serialisable dict.
+
+    Untrained scaffolding: see ``stage6_ml_fusion.ai_text_head`` and the
+    ``ai_text`` package docstrings -- never an accuracy claim.
+    """
+
+    return {
+        "ai_generated_score": round(float(ai_text_head.ai_generated_score), 6),
+        "label": ai_text_head.label.value if ai_text_head.label is not None else None,
+        "decision_text": ai_text_head.decision_text,
+        "abstained": ai_text_head.abstained,
+        "explanation_summary": ai_text_head.explanation.summary,
+        "reasons": [
+            {
+                "feature": r.feature_name,
+                "stage": r.stage.value,
+                "message": r.message,
+                "contribution": round(float(r.contribution), 6),
+                "direction": r.direction,
+            }
+            for r in ai_text_head.explanation.reasons
+        ],
+        "raw_features": {
+            k: round(float(v), 6) for k, v in ai_text_head.raw_features.items()
+        },
+        "model_id": ai_text_head.prediction.model_id,
+        "warnings": list(ai_text_head.warnings),
     }
 
 
