@@ -109,6 +109,13 @@ class Stage3Settings(BaseModel):
     soft_match_score: float = 1.0
     symmetric: bool = True
     casefold_subword: bool = True
+    # Bounds a per-instance LRU cache of decision() results keyed by
+    # (left_token, right_token); decision() is a pure function of its
+    # arguments given a fixed instance, so caching is behavior-preserving.
+    # This is the dominant per-cell cost in the Smith-Waterman DP hot loop
+    # (subword n-gram Jaccard for every mismatching pair), and real text
+    # repeats common tokens heavily, so caching gives a large speedup.
+    decision_cache_max_size: int = 100_000
 
     # LocalAlignmentEngine
     gap_open: float = -2.0
@@ -355,6 +362,68 @@ class AiTextSettings(BaseModel):
     )
 
 
+class PipelineRunnerSettings(BaseModel):
+    """Defaults for the deterministic CLI/web smoke pipeline (pipeline_runner.py)."""
+
+    # Cap applied to each side before the longest-common-run DP so a large
+    # file cannot force unbounded comparison cost. The DP itself is
+    # numpy-vectorized (row-wise) rather than a pure-Python nested loop.
+    max_longest_common_run_tokens: int = 2_000
+
+
+class BatchSettings(BaseModel):
+    """Defaults for the ``batch`` package (fault-isolated batch processing)."""
+
+    # Worker pool (concurrent.futures). "thread" avoids multiprocessing
+    # spawn/pickling overhead and is the safe default; "process" selects
+    # ProcessPoolExecutor for CPU-bound fan-out on platforms where that
+    # overhead is acceptable.
+    worker_count: int = 4
+    worker_backend: str = "thread"
+
+    # Per-document safety bound. Oversized documents are isolated as failed
+    # rather than read into memory.
+    max_document_bytes: int = 5_000_000
+
+    # Retry (with exponential backoff) applied only to transient errors
+    # (e.g. a Redis connection hiccup), never to malformed-input errors.
+    max_retries: int = 2
+    retry_backoff_seconds: float = 0.5
+    retry_backoff_multiplier: float = 2.0
+
+    # Checkpoint/resume
+    checkpoint_flush_every: int = 1
+
+
+class StorageSettings(BaseModel):
+    """Defaults for persistent storage backend selection.
+
+    Both backend selectors default to ``"memory"`` (the existing in-memory
+    implementations), so nothing changes for an installation that does not
+    explicitly opt in. Redis client modules are imported lazily by the
+    backends themselves only when a ``"redis"`` selection is actually
+    constructed -- this settings group never imports ``redis``.
+    """
+
+    # Backend selection: "memory" | "redis"
+    retrieval_backend: str = "memory"
+    embedding_cache_backend: str = "memory"
+
+    # Redis connection, consulted only when a backend above is "redis".
+    redis_url: str = "redis://localhost:6379/0"
+    redis_socket_timeout_seconds: float = 2.0
+    redis_key_prefix: str = "plagiarism_engine"
+
+    # Retrieval signature/metadata TTL. None preserves the in-memory
+    # backend's implicit process-lifetime retention (no expiry).
+    retrieval_ttl_seconds: int | None = None
+
+    # Embedding cache bounds, applied to both the in-memory and Redis
+    # embedding cache backends.
+    embedding_cache_max_size: int = 10_000
+    embedding_cache_ttl_seconds: int | None = 86_400
+
+
 class CLISettings(BaseModel):
     """Defaults for the CLI entrypoint (cli.py)."""
 
@@ -388,6 +457,9 @@ class PlagEngineSettings(BaseSettings):
     stage6: Stage6Settings = Field(default_factory=Stage6Settings)
     language: LanguageDetectionSettings = Field(default_factory=LanguageDetectionSettings)
     ai_text: AiTextSettings = Field(default_factory=AiTextSettings)
+    pipeline_runner: PipelineRunnerSettings = Field(default_factory=PipelineRunnerSettings)
+    batch: BatchSettings = Field(default_factory=BatchSettings)
+    storage: StorageSettings = Field(default_factory=StorageSettings)
     cli: CLISettings = Field(default_factory=CLISettings)
     web: WebSettings = Field(default_factory=WebSettings)
 

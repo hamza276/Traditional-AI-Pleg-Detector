@@ -14,8 +14,10 @@ from __future__ import annotations
 
 from plagiarism_engine.settings import (
     AiTextSettings,
+    BatchSettings,
     CLISettings,
     LanguageDetectionSettings,
+    PipelineRunnerSettings,
     PlagEngineSettings,
     Stage1Settings,
     Stage2Settings,
@@ -23,6 +25,7 @@ from plagiarism_engine.settings import (
     Stage4Settings,
     Stage5Settings,
     Stage6Settings,
+    StorageSettings,
     WebSettings,
     default_settings,
 )
@@ -100,6 +103,7 @@ def test_stage3_defaults_match_historical_hardcoded_values() -> None:
     assert stage3.soft_match_score == 1.0
     assert stage3.symmetric is True
     assert stage3.casefold_subword is True
+    assert stage3.decision_cache_max_size == 100_000
     assert stage3.gap_open == -2.0
     assert stage3.gap_extend == -0.5
     assert stage3.max_dp_cells == 2_000_000
@@ -273,6 +277,51 @@ def test_cli_and_web_defaults_match_historical_hardcoded_values() -> None:
     assert default_settings.web.max_input_bytes == 1_000_000
 
 
+def test_pipeline_runner_defaults() -> None:
+    assert default_settings.pipeline_runner.max_longest_common_run_tokens == 2_000
+
+
+def test_batch_defaults() -> None:
+    batch = default_settings.batch
+    assert batch.worker_count == 4
+    assert batch.worker_backend == "thread"
+    assert batch.max_document_bytes == 5_000_000
+    assert batch.max_retries == 2
+    assert batch.retry_backoff_seconds == 0.5
+    assert batch.retry_backoff_multiplier == 2.0
+    assert batch.checkpoint_flush_every == 1
+
+
+def test_storage_defaults_are_in_memory_by_default() -> None:
+    storage = default_settings.storage
+    assert storage.retrieval_backend == "memory"
+    assert storage.embedding_cache_backend == "memory"
+    assert storage.redis_url == "redis://localhost:6379/0"
+    assert storage.redis_socket_timeout_seconds == 2.0
+    assert storage.redis_key_prefix == "plagiarism_engine"
+    assert storage.retrieval_ttl_seconds is None
+    assert storage.embedding_cache_max_size == 10_000
+    assert storage.embedding_cache_ttl_seconds == 86_400
+
+
+def test_batch_env_override_changes_worker_count(monkeypatch) -> None:
+    monkeypatch.setenv("PLAGENGINE_BATCH__WORKER_COUNT", "9")
+    fresh = PlagEngineSettings()
+    assert fresh.batch.worker_count == 9
+
+    unaffected = BatchSettings()
+    assert unaffected.worker_count == 4
+
+
+def test_storage_env_override_changes_retrieval_backend(monkeypatch) -> None:
+    monkeypatch.setenv("PLAGENGINE_STORAGE__RETRIEVAL_BACKEND", "redis")
+    fresh = PlagEngineSettings()
+    assert fresh.storage.retrieval_backend == "redis"
+
+    unaffected = StorageSettings()
+    assert unaffected.retrieval_backend == "memory"
+
+
 def test_default_settings_groups_have_expected_types() -> None:
     assert isinstance(default_settings, PlagEngineSettings)
     assert isinstance(default_settings.stage1, Stage1Settings)
@@ -282,6 +331,9 @@ def test_default_settings_groups_have_expected_types() -> None:
     assert isinstance(default_settings.stage5, Stage5Settings)
     assert isinstance(default_settings.stage6, Stage6Settings)
     assert isinstance(default_settings.language, LanguageDetectionSettings)
+    assert isinstance(default_settings.pipeline_runner, PipelineRunnerSettings)
+    assert isinstance(default_settings.batch, BatchSettings)
+    assert isinstance(default_settings.storage, StorageSettings)
     assert isinstance(default_settings.cli, CLISettings)
     assert isinstance(default_settings.web, WebSettings)
 

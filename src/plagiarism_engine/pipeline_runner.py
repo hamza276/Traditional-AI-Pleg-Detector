@@ -26,6 +26,9 @@ import re
 import unicodedata
 from typing import Sequence
 
+import numpy as np
+
+from .settings import default_settings
 from .stage6_ml_fusion import (
     PlagiarismVerdict,
     StrictnessLevel,
@@ -270,25 +273,47 @@ def _longest_common_run(
 ) -> int:
     """Return the length of the longest common contiguous sub-sequence.
 
-    Uses an O(len(a) * len(b)) DP approach; capped at 2000 tokens each to
-    keep CLI latency under control on large files.
+    Same O(len(a) * len(b)) recurrence as a naive DP, but tokens are
+    integer-encoded and each row is computed as one vectorized numpy
+    operation instead of a per-cell Python loop, so the Python-level loop
+    count drops from ``len(a) * len(b)`` to ``len(a)``. Each side is capped
+    at ``settings.pipeline_runner.max_longest_common_run_tokens`` tokens to
+    keep worst-case cost bounded on large files.
     """
-    a = a[:2000]
-    b = b[:2000]
+    cap = default_settings.pipeline_runner.max_longest_common_run_tokens
+    a = a[:cap]
+    b = b[:cap]
     if not a or not b:
         return 0
-    la, lb = len(a), len(b)
-    # Rolling single-row DP to minimise memory.
-    prev = [0] * (lb + 1)
+
+    vocabulary: dict[str, int] = {}
+    b_ids = _encode_tokens(b, vocabulary)
+    a_ids = _encode_tokens(a, vocabulary)
+
+    previous_row = np.zeros(len(b) + 1, dtype=np.int64)
     best = 0
-    for i in range(1, la + 1):
-        curr = [0] * (lb + 1)
-        for j in range(1, lb + 1):
-            if a[i - 1] == b[j - 1]:
-                curr[j] = prev[j - 1] + 1
-                if curr[j] > best:
-                    best = curr[j]
-            else:
-                curr[j] = 0
-        prev = curr
+    for token_id in a_ids:
+        matches = b_ids == token_id
+        current_row = np.zeros(len(b) + 1, dtype=np.int64)
+        current_row[1:] = np.where(matches, previous_row[:-1] + 1, 0)
+        row_best = int(current_row.max())
+        if row_best > best:
+            best = row_best
+        previous_row = current_row
     return best
+
+
+def _encode_tokens(tokens: tuple[str, ...], vocabulary: dict[str, int]) -> np.ndarray:
+    """Map tokens to per-call integer ids so comparisons run at numpy speed.
+
+    ``vocabulary`` is shared across both token sequences being compared so
+    equal tokens always receive equal ids.
+    """
+    ids = np.empty(len(tokens), dtype=np.int64)
+    for index, token in enumerate(tokens):
+        token_id = vocabulary.get(token)
+        if token_id is None:
+            token_id = len(vocabulary)
+            vocabulary[token] = token_id
+        ids[index] = token_id
+    return ids

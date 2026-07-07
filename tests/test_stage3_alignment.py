@@ -54,6 +54,116 @@ def test_substitution_matrix_soft_match_fallback() -> None:
     assert decision.subword_jaccard is not None
 
 
+# ---------------------------------------------------------------------------
+# SubstitutionMatrix decision() memoization: correctness parity + bounds
+# ---------------------------------------------------------------------------
+
+
+def test_decision_cache_matches_uncached_computation() -> None:
+    """Cached decision() must be byte-for-byte identical to the raw computation."""
+
+    import random
+
+    matrix = SubstitutionMatrix()
+    rng = random.Random(11)
+    vocabulary = [f"tok{i}" for i in range(20)] + ["internationalization", "internationalisation"]
+
+    for _ in range(500):
+        left = rng.choice(vocabulary)
+        right = rng.choice(vocabulary)
+        cached = matrix.decision(left, right)
+        uncached = matrix._compute_decision(left, right)
+        assert cached == uncached
+
+
+def test_decision_cache_is_consistent_across_repeated_calls() -> None:
+    matrix = SubstitutionMatrix()
+    first = matrix.decision("alpha", "beta")
+    second = matrix.decision("alpha", "beta")
+    assert first == second
+
+
+def test_decision_cache_lru_evicts_least_recently_used() -> None:
+    matrix = SubstitutionMatrix(decision_cache_max_size=2)
+    matrix.decision("a", "1")
+    matrix.decision("a", "2")
+    matrix.decision("a", "1")  # touch -- ("a","1") is no longer least-recently-used
+    matrix.decision("a", "3")  # forces eviction of the true LRU entry
+
+    assert ("a", "1") in matrix._decision_cache
+    assert ("a", "3") in matrix._decision_cache
+    assert ("a", "2") not in matrix._decision_cache
+    assert len(matrix._decision_cache) == 2
+
+
+def test_decision_cache_max_size_rejects_non_positive() -> None:
+    for invalid in (0, -1):
+        try:
+            SubstitutionMatrix(decision_cache_max_size=invalid)
+        except ValueError:
+            continue
+        raise AssertionError("expected ValueError for non-positive decision_cache_max_size")
+
+
+def test_alignment_result_unchanged_with_and_without_effective_caching() -> None:
+    """Proves the memoization is behavior-preserving on a fixed alignment input.
+
+    A cache of size 1 forces near-constant eviction (almost every lookup is
+    a miss), while the default cache size lets nearly everything hit; both
+    must still traverse the exact same ``_compute_decision`` logic and
+    therefore produce an identical alignment result.
+    """
+
+    suspicious = tuple(f"tok{i % 12}" for i in range(60))
+    source = tuple(f"tok{(i * 5) % 12}" for i in range(60))
+
+    engine_effectively_uncached = LocalAlignmentEngine(
+        substitution_matrix=SubstitutionMatrix(decision_cache_max_size=1),
+    )
+    engine_cached = LocalAlignmentEngine(
+        substitution_matrix=SubstitutionMatrix(decision_cache_max_size=100_000),
+    )
+
+    result_uncached = engine_effectively_uncached.smith_waterman_full(suspicious, source)
+    result_cached = engine_cached.smith_waterman_full(suspicious, source)
+
+    assert result_uncached.score == result_cached.score
+    assert result_uncached.normalized_score == result_cached.normalized_score
+    assert result_uncached.exact_match_count == result_cached.exact_match_count
+    assert result_uncached.soft_match_count == result_cached.soft_match_count
+    assert result_uncached.traceback == result_cached.traceback
+
+
+def test_full_alignment_bounded_cost_at_large_realistic_scale() -> None:
+    """A large per-pair alignment at real production caps must stay bounded.
+
+    600 tokens/side (~360K cells) stays within the real default
+    ``max_dp_cells`` (2,000,000), so this exercises full-mode Smith-Waterman
+    -- the DP hot loop -- at a realistic large-document scale, not an
+    artificially shrunk test-only cap. The wall-clock cap is deliberately
+    generous (a shared, loaded CI runner is far slower than an isolated
+    benchmark): it exists to catch a genuine blow-up (e.g. the decision
+    cache regressing to unbounded per-cell recomputation), not to assert a
+    specific performance number.
+    """
+
+    import random
+    import time
+
+    rng = random.Random(3)
+    vocabulary = [f"tok{i}" for i in range(200)]
+    suspicious = tuple(rng.choice(vocabulary) for _ in range(600))
+    source = tuple(rng.choice(vocabulary) for _ in range(600))
+
+    engine = LocalAlignmentEngine()
+    start = time.perf_counter()
+    result = engine.align(suspicious, source)
+    elapsed = time.perf_counter() - start
+
+    assert result.mode == AlignmentMode.FULL
+    assert elapsed < 60.0, f"large full-mode alignment took too long: {elapsed:.2f}s"
+
+
 def test_syntactic_tree_budget_falls_back_to_multiset_jaccard() -> None:
     left = SyntaxNode("root", (SyntaxNode("child"),))
     right = SyntaxNode("root", (SyntaxNode("child"),))
