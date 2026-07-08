@@ -52,3 +52,47 @@ jobs:
 
       - name: Enforce coverage minimum and no per-module regressions
         run: uv run python .github/scripts/check_coverage.py coverage.json .github/coverage-baseline.json
+
+  docker-smoke:
+    name: Docker image smoke test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # Build and smoke-test only the app container (not the full compose stack).
+      # Redis/Prometheus/Grafana are heavy and unnecessary to prove the API boots;
+      # the container talks to its in-memory backends by default. See
+      # docs/DEPLOYMENT.md section 8.
+      - name: Build runtime image
+        run: docker build --target runtime -t plagiarism-engine:ci .
+
+      - name: Start container
+        run: docker run -d --name plagengine -p 8000:8000 plagiarism-engine:ci
+
+      - name: Wait for health, then assert /health and /metrics return 200
+        run: |
+          set -e
+          for i in $(seq 1 90); do
+            if curl -fsS http://localhost:8000/api/v1/health >/dev/null 2>&1; then
+              echo "health up after ~$((i*2))s"
+              break
+            fi
+            if [ "$i" = "90" ]; then
+              echo "app never became healthy"; docker logs plagengine; exit 1
+            fi
+            sleep 2
+          done
+          health=$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8000/api/v1/health)
+          metrics=$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8000/metrics)
+          echo "health=$health metrics=$metrics"
+          test "$health" = "200"
+          test "$metrics" = "200"
+
+      - name: Container logs
+        if: always()
+        run: docker logs plagengine || true
+
+      - name: Teardown
+        if: always()
+        run: docker rm -f plagengine || true

@@ -1,0 +1,15 @@
+# Grafana dashboard provisioning: load every JSON dashboard baked into the
+# image path below (mounted from deploy/grafana/dashboards).
+apiVersion: 1
+
+providers:
+  - name: plagiarism-engine
+    orgId: 1
+    folder: Plagiarism Engine
+    type: file
+    disableDeletion: false
+    updateIntervalSeconds: 30
+    allowUiUpdates: true
+    options:
+      path: /var/lib/grafana/dashboards
+      foldersFromFilesStructure: false

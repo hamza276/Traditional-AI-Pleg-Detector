@@ -1,0 +1,12 @@
+# Grafana datasource provisioning: wire the Prometheus service as the default
+# datasource so the starter dashboard resolves without manual setup.
+apiVersion: 1
+
+datasources:
+  - name: Prometheus
+    uid: plagengine-prometheus
+    type: prometheus
+    access: proxy
+    url: http://prometheus:9090
+    isDefault: true
+    editable: true

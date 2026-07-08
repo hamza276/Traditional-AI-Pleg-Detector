@@ -29,12 +29,25 @@ WORKDIR /app
 
 COPY --from=builder /app/.venv /app/.venv
 COPY --from=builder /app/src /app/src
+COPY docker/entrypoint.sh /app/docker/entrypoint.sh
+RUN chmod +x /app/docker/entrypoint.sh
 
-ENV PATH="/app/.venv/bin:$PATH"
+ENV PATH="/app/.venv/bin:$PATH" \
+    PYTHONUNBUFFERED=1 \
+    PLAGENGINE_SERVER__HOST=0.0.0.0 \
+    PLAGENGINE_SERVER__PORT=8000 \
+    PLAGENGINE_SERVER__WORKERS=1
+
 USER appuser
 
 EXPOSE 8000
-CMD ["uvicorn", "plagiarism_engine.web:app", "--host", "0.0.0.0", "--port", "8000"]
+
+# Liveness/readiness against the existing health endpoint. start-period is
+# generous because the first import warms the torch/transformers stack.
+HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
+  CMD python -c "import os,urllib.request,sys; p=os.environ.get('PLAGENGINE_SERVER__PORT','8000'); sys.exit(0 if urllib.request.urlopen(f'http://127.0.0.1:{p}/api/v1/health', timeout=4).status==200 else 1)"
+
+ENTRYPOINT ["/app/docker/entrypoint.sh"]
 
 # ---------------------------------------------------------------------------
 # GPU (CUDA) variant -- inactive scaffold for future GPU-accelerated stages.
