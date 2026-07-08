@@ -48,6 +48,38 @@ def test_rounded_float_rejects_non_finite() -> None:
 
 
 # ---------------------------------------------------------------------------
+# _route_label (bounded metric-label cardinality on unmatched routes) [SEC-2]
+# ---------------------------------------------------------------------------
+
+
+def _route_request(route_path: str | None, url_path: str) -> SimpleNamespace:
+    scope: dict[str, object] = {}
+    if route_path is not None:
+        scope["route"] = SimpleNamespace(path=route_path)
+    return SimpleNamespace(scope=scope, url=SimpleNamespace(path=url_path))
+
+
+def test_route_label_matched_route_uses_templated_path() -> None:
+    # A normal matched route keeps its templated path label, unchanged.
+    request = _route_request("/api/v1/scan", "/api/v1/scan")
+    assert web._route_label(request) == "/api/v1/scan"
+
+
+def test_route_label_unmatched_route_uses_sentinel_not_raw_path() -> None:
+    # A request that matched no route must not leak its raw path into the label.
+    request = _route_request(None, "/does/not/exist/abc123")
+    assert web._route_label(request) == "<unmatched>"
+
+
+def test_route_label_distinct_unmatched_paths_collapse_to_one_series() -> None:
+    # Many unique unknown paths all yield the single bounded sentinel series.
+    labels = {
+        web._route_label(_route_request(None, f"/attacker/path/{i}")) for i in range(1000)
+    }
+    assert labels == {"<unmatched>"}
+
+
+# ---------------------------------------------------------------------------
 # _positive_int_env
 # ---------------------------------------------------------------------------
 

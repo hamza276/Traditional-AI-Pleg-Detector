@@ -45,12 +45,18 @@ from the raw prefetch entirely and never scored. Defeats the cross-lingual
 purpose whenever `len(source_segments) > raw_top_k` and language scales differ.
 **Note:** recall/verdict-affecting → golden tests + flag when fixed.
 
-### SEC-2 — Unbounded metric label cardinality from unmatched routes — **MED** — open
+### SEC-2 — Unbounded metric label cardinality from unmatched routes — **MED** — fixed (this commit)
 `web.py` `_route_label` (~L283-287) falls back to the raw request path for
 requests that match no route (404s), so an attacker GETting thousands of unique
 non-existent paths mints unbounded `route` label series on the HTTP counter +
-histogram → Prometheus registry memory growth. Fix: use a fixed sentinel (e.g.
-`"<unmatched>"`) when `scope["route"]` is unset.
+histogram → Prometheus registry memory growth. **Fix:** return the fixed
+sentinel `"<unmatched>"` when `scope["route"]` is unset; matched-route labels are
+unchanged, so every unmatched request collapses onto a single bounded series.
+Regression tests (`tests/test_web_helpers.py`):
+`test_route_label_unmatched_route_uses_sentinel_not_raw_path`,
+`test_route_label_distinct_unmatched_paths_collapse_to_one_series`,
+`test_route_label_matched_route_uses_templated_path`. No existing assertion
+changed; no detection algorithm or default value affected.
 
 ### SEC-3 — JWT `exp` claim not required; non-expiring tokens accepted forever — **MED** — open
 `security/auth.py` `verify_jwt_token` (~L92-107) calls `jwt.decode` without

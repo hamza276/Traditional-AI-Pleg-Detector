@@ -281,10 +281,16 @@ def _build_observability_middleware(
 
 
 def _route_label(request: Request) -> str:
-    """Return the templated route path for low-cardinality metric labels."""
+    """Return the templated route path for low-cardinality metric labels.
+
+    Requests that match no route (e.g. 404s) carry no ``scope["route"]``; using
+    the raw request path here would let an attacker mint an unbounded number of
+    ``route`` label series on the HTTP metrics by hitting unique unknown paths.
+    Collapse every unmatched request onto a single fixed sentinel instead.
+    """
 
     route = request.scope.get("route")
-    return getattr(route, "path", None) or request.url.path
+    return getattr(route, "path", None) or "<unmatched>"
 
 
 async def metrics_endpoint(_request: Request) -> Response:
