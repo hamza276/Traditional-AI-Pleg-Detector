@@ -49,6 +49,7 @@ import numpy as np
 from plagiarism_engine import __version__
 from plagiarism_engine.batch import run_batch
 from plagiarism_engine.hybrid_pipeline import run_ai_text_head
+from plagiarism_engine.observability import configure_logging
 from plagiarism_engine.orchestration import PlagiarismPipeline, derive_document_id
 from plagiarism_engine.pipeline_runner import run_deterministic_pipeline
 from plagiarism_engine.settings import BatchSettings, default_settings
@@ -340,6 +341,10 @@ def main(argv: list[str] | None = None) -> None:
     otherwise parses and runs the single-document path exactly as before
     the ``batch`` subcommand existed.
     """
+    # Structured logging goes to stderr; JSON verdict output goes to stdout/file,
+    # so the two never collide. Idempotent -- safe if called again downstream.
+    configure_logging()
+
     effective_argv = sys.argv[1:] if argv is None else argv
     if effective_argv and effective_argv[0] == _BATCH_SUBCOMMAND:
         _main_batch(effective_argv[1:])

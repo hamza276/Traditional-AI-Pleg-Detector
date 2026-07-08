@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections import Counter
 from dataclasses import dataclass
+import logging
 import math
 import threading
 from typing import Iterable, Mapping, Protocol, Sequence, runtime_checkable
@@ -13,6 +14,9 @@ import mmh3
 from plagiarism_engine.settings import Stage1Settings, StorageSettings, default_settings
 
 from .tokenizer_chunker import TextChunk
+
+
+LOGGER = logging.getLogger(__name__)
 
 
 MetadataValue = str | int | float | bool
@@ -267,10 +271,18 @@ def build_default_storage_backend(
     resolved_settings = storage_settings or default_settings.storage
     backend = resolved_settings.retrieval_backend
     if backend == "memory":
+        LOGGER.debug(
+            "retrieval storage backend selected",
+            extra={"event": "storage_backend_selected", "backend": "memory"},
+        )
         return InMemoryStorageBackend()
     if backend == "redis":
         from .redis_storage_backend import RedisStorageBackend
 
+        LOGGER.info(
+            "retrieval storage backend selected",
+            extra={"event": "storage_backend_selected", "backend": "redis"},
+        )
         return RedisStorageBackend(storage_settings=resolved_settings)
     raise ValueError(f"unsupported storage.retrieval_backend: {backend!r}.")
 

@@ -22,11 +22,13 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
+import logging
 import threading
 import time
 from typing import Any, Callable, Mapping
 
 from plagiarism_engine.hybrid_pipeline import run_ai_text_head
+from plagiarism_engine.observability.context import bind_correlation_id
 from plagiarism_engine.orchestration import PlagiarismPipeline, derive_document_id
 from plagiarism_engine.settings import StorageSettings, default_settings
 from plagiarism_engine.stage1_ingestion_retrieval import build_default_storage_backend
@@ -40,6 +42,8 @@ from plagiarism_engine.stage6_ml_fusion import StrictnessLevel
 from .manifest import ManifestEntry
 
 __all__ = ["DocOutcome", "WorkerConfig", "process_entry"]
+
+LOGGER = logging.getLogger(__name__)
 
 # Module-level so tests can monkeypatch a no-op sleep for deterministic,
 # fast retry/backoff tests without waiting on a real clock.
@@ -61,6 +65,10 @@ class WorkerConfig:
     retry_backoff_seconds: float
     retry_backoff_multiplier: float
     storage_settings: StorageSettings
+    # Batch-level correlation prefix; each worker binds
+    # ``"{batch_id}:{entry_id}"`` as its per-document trace id. Defaulted so
+    # standalone worker construction stays unchanged.
+    batch_id: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -289,7 +297,19 @@ def process_entry(entry: ManifestEntry, config: WorkerConfig) -> DocOutcome:
     immediate, zero-attempt failure without touching the filesystem.
     """
 
+    correlation_id = f"{config.batch_id}:{entry.entry_id}" if config.batch_id else entry.entry_id
+    with bind_correlation_id(correlation_id):
+        return _process_entry_traced(entry, config)
+
+
+def _process_entry_traced(entry: ManifestEntry, config: WorkerConfig) -> DocOutcome:
+    """Process one entry within an already-bound correlation context."""
+
     if entry.load_error is not None:
+        LOGGER.warning(
+            "batch entry rejected before processing",
+            extra={"event": "batch_entry_failed", "entry_id": entry.entry_id, "attempts": 0},
+        )
         return _failed_outcome(entry.entry_id, attempts=0, error=entry.load_error)
 
     base_dir = Path(config.base_dir)
@@ -326,6 +346,17 @@ def process_entry(entry: ManifestEntry, config: WorkerConfig) -> DocOutcome:
         backoff_multiplier=config.retry_backoff_multiplier,
     )
     if error is not None:
+        # Log the error TYPE only (never str(error)) to preserve leak-safety;
+        # the type name cannot contain document text.
+        LOGGER.warning(
+            "batch document failed",
+            extra={
+                "event": "batch_document_failed",
+                "entry_id": entry.entry_id,
+                "attempts": attempts,
+                "error_type": type(error).__name__,
+            },
+        )
         return _failed_outcome(
             entry.entry_id,
             attempts=attempts,
@@ -333,6 +364,16 @@ def process_entry(entry: ManifestEntry, config: WorkerConfig) -> DocOutcome:
         )
 
     assert result is not None  # for type-checkers: error is None => result is set
+    LOGGER.info(
+        "batch document processed",
+        extra={
+            "event": "batch_document_succeeded",
+            "entry_id": entry.entry_id,
+            "attempts": attempts,
+            "verdict": result.get("verdict_label"),
+            "document_id": result.get("document_id"),
+        },
+    )
     return DocOutcome(
         entry_id=entry.entry_id,
         status="succeeded",

@@ -1,6 +1,6 @@
 {
   "generated_by": "tools/repo_map.py",
-  "module_count": 70,
+  "module_count": 80,
   "modules": [
     {
       "classes": [],
@@ -444,6 +444,8 @@
         "plagiarism_engine.batch.manifest",
         "plagiarism_engine.batch.summary",
         "plagiarism_engine.batch.worker",
+        "plagiarism_engine.observability.context",
+        "plagiarism_engine.observability.metrics",
         "plagiarism_engine.settings",
         "plagiarism_engine.stage6_ml_fusion"
       ],
@@ -531,6 +533,7 @@
       "imports": [
         "plagiarism_engine.batch.manifest",
         "plagiarism_engine.hybrid_pipeline",
+        "plagiarism_engine.observability.context",
         "plagiarism_engine.orchestration",
         "plagiarism_engine.settings",
         "plagiarism_engine.stage1_ingestion_retrieval",
@@ -562,6 +565,7 @@
         "plagiarism_engine",
         "plagiarism_engine.batch",
         "plagiarism_engine.hybrid_pipeline",
+        "plagiarism_engine.observability",
         "plagiarism_engine.orchestration",
         "plagiarism_engine.pipeline_runner",
         "plagiarism_engine.settings",
@@ -659,6 +663,208 @@
       "purpose": "Cross-stage language detection performed once at document ingestion.",
       "settings_refs": [
         "language"
+      ]
+    },
+    {
+      "classes": [],
+      "functions": [],
+      "imports": [
+        "plagiarism_engine.observability.context",
+        "plagiarism_engine.observability.instrumentation",
+        "plagiarism_engine.observability.logging_config",
+        "plagiarism_engine.observability.tracing"
+      ],
+      "module": "plagiarism_engine.observability",
+      "path": "observability/__init__.py",
+      "purpose": "Observability: structured logging, Prometheus metrics, and optional tracing.",
+      "settings_refs": []
+    },
+    {
+      "classes": [],
+      "functions": [
+        {
+          "name": "bind_correlation_id",
+          "signature": "def bind_correlation_id(value: str | None=None) -> Iterator[str]",
+          "tags": []
+        },
+        {
+          "name": "clear_correlation_id",
+          "signature": "def clear_correlation_id(token: Token[str | None]) -> None",
+          "tags": []
+        },
+        {
+          "name": "get_correlation_id",
+          "signature": "def get_correlation_id() -> str | None",
+          "tags": []
+        },
+        {
+          "name": "new_correlation_id",
+          "signature": "def new_correlation_id() -> str",
+          "tags": []
+        },
+        {
+          "name": "set_correlation_id",
+          "signature": "def set_correlation_id(value: str | None) -> Token[str | None]",
+          "tags": []
+        }
+      ],
+      "imports": [],
+      "module": "plagiarism_engine.observability.context",
+      "path": "observability/context.py",
+      "purpose": "Correlation-id context shared across the web, pipeline, and batch layers.",
+      "settings_refs": []
+    },
+    {
+      "classes": [],
+      "functions": [
+        {
+          "name": "observe_stage",
+          "signature": "def observe_stage(stage: str) -> Iterator[None]",
+          "tags": []
+        }
+      ],
+      "imports": [
+        "plagiarism_engine.observability"
+      ],
+      "module": "plagiarism_engine.observability.instrumentation",
+      "path": "observability/instrumentation.py",
+      "purpose": "Small cross-layer instrumentation helpers built on metrics + tracing.",
+      "settings_refs": []
+    },
+    {
+      "classes": [
+        {
+          "bases": [
+            "logging.Filter"
+          ],
+          "methods": [
+            {
+              "name": "filter",
+              "signature": "def filter(self, record: logging.LogRecord) -> bool",
+              "tags": []
+            }
+          ],
+          "name": "CorrelationIdFilter"
+        },
+        {
+          "bases": [
+            "logging.Formatter"
+          ],
+          "methods": [
+            {
+              "name": "format",
+              "signature": "def format(self, record: logging.LogRecord) -> str",
+              "tags": []
+            }
+          ],
+          "name": "JsonLogFormatter"
+        }
+      ],
+      "functions": [
+        {
+          "name": "configure_logging",
+          "signature": "def configure_logging(observability: ObservabilitySettings | None=None, *, force: bool=False) -> None",
+          "tags": []
+        },
+        {
+          "name": "get_logger",
+          "signature": "def get_logger(name: str) -> logging.Logger",
+          "tags": []
+        }
+      ],
+      "imports": [
+        "plagiarism_engine.observability.context",
+        "plagiarism_engine.settings"
+      ],
+      "module": "plagiarism_engine.observability.logging_config",
+      "path": "observability/logging_config.py",
+      "purpose": "Shared structured-logging setup for every entrypoint.",
+      "settings_refs": [
+        "observability"
+      ]
+    },
+    {
+      "classes": [],
+      "functions": [
+        {
+          "name": "metrics_available",
+          "signature": "def metrics_available() -> bool",
+          "tags": []
+        },
+        {
+          "name": "observe_http_request",
+          "signature": "def observe_http_request(*, method: str, route: str, status: int, duration_seconds: float) -> None",
+          "tags": []
+        },
+        {
+          "name": "observe_stage_latency",
+          "signature": "def observe_stage_latency(stage: str, duration_seconds: float) -> None",
+          "tags": []
+        },
+        {
+          "name": "record_batch_documents",
+          "signature": "def record_batch_documents(*, succeeded: int, failed: int) -> None",
+          "tags": []
+        },
+        {
+          "name": "record_batch_throughput",
+          "signature": "def record_batch_throughput(documents_per_second: float) -> None",
+          "tags": []
+        },
+        {
+          "name": "record_cache_lookup",
+          "signature": "def record_cache_lookup(*, hits: int, misses: int) -> None",
+          "tags": []
+        },
+        {
+          "name": "record_error",
+          "signature": "def record_error(*, component: str, error_type: str) -> None",
+          "tags": []
+        },
+        {
+          "name": "record_verdict",
+          "signature": "def record_verdict(verdict: str) -> None",
+          "tags": []
+        },
+        {
+          "name": "render_latest",
+          "signature": "def render_latest() -> tuple[bytes, str]",
+          "tags": []
+        }
+      ],
+      "imports": [],
+      "module": "plagiarism_engine.observability.metrics",
+      "path": "observability/metrics.py",
+      "purpose": "Prometheus metrics -- import-safe and a total no-op when the dep is absent.",
+      "settings_refs": []
+    },
+    {
+      "classes": [],
+      "functions": [
+        {
+          "name": "configure_tracing",
+          "signature": "def configure_tracing(observability: ObservabilitySettings | None=None) -> bool",
+          "tags": []
+        },
+        {
+          "name": "start_span",
+          "signature": "def start_span(name: str, **attributes: Any) -> Iterator[None]",
+          "tags": []
+        },
+        {
+          "name": "tracing_active",
+          "signature": "def tracing_active() -> bool",
+          "tags": []
+        }
+      ],
+      "imports": [
+        "plagiarism_engine.settings"
+      ],
+      "module": "plagiarism_engine.observability.tracing",
+      "path": "observability/tracing.py",
+      "purpose": "Optional OpenTelemetry tracing -- default OFF, no-op unless explicitly enabled.",
+      "settings_refs": [
+        "observability"
       ]
     },
     {
@@ -765,6 +971,8 @@
       ],
       "imports": [
         "plagiarism_engine.language_detection",
+        "plagiarism_engine.observability",
+        "plagiarism_engine.observability.metrics",
         "plagiarism_engine.settings",
         "plagiarism_engine.stage1_ingestion_retrieval.minhash_lsh_retriever",
         "plagiarism_engine.stage1_ingestion_retrieval.text_ingestor",
@@ -808,6 +1016,146 @@
       ]
     },
     {
+      "classes": [],
+      "functions": [],
+      "imports": [
+        "plagiarism_engine.security.auth",
+        "plagiarism_engine.security.headers",
+        "plagiarism_engine.security.rate_limit"
+      ],
+      "module": "plagiarism_engine.security",
+      "path": "security/__init__.py",
+      "purpose": "Security: API-key + JWT auth, rate limiting, CORS, and hardening headers.",
+      "settings_refs": []
+    },
+    {
+      "classes": [
+        {
+          "bases": [],
+          "methods": [],
+          "name": "AuthContext"
+        }
+      ],
+      "functions": [
+        {
+          "name": "build_auth_dependency",
+          "signature": "def build_auth_dependency(security: SecuritySettings | None=None) -> Callable[[Request], Awaitable[AuthContext]]",
+          "tags": []
+        },
+        {
+          "name": "parse_delimited",
+          "signature": "def parse_delimited(raw: str) -> tuple[str, ...]",
+          "tags": []
+        },
+        {
+          "name": "verify_jwt_token",
+          "signature": "def verify_jwt_token(token: str, security: SecuritySettings) -> dict[str, Any]",
+          "tags": []
+        }
+      ],
+      "imports": [
+        "plagiarism_engine.settings"
+      ],
+      "module": "plagiarism_engine.security.auth",
+      "path": "security/auth.py",
+      "purpose": "API-key and JWT authentication for the FastAPI app.",
+      "settings_refs": [
+        "security"
+      ]
+    },
+    {
+      "classes": [
+        {
+          "bases": [],
+          "methods": [],
+          "name": "SecurityHeadersMiddleware"
+        }
+      ],
+      "functions": [
+        {
+          "name": "build_cors_kwargs",
+          "signature": "def build_cors_kwargs(security: SecuritySettings | None=None) -> dict[str, Any] | None",
+          "tags": []
+        }
+      ],
+      "imports": [
+        "plagiarism_engine.security.auth",
+        "plagiarism_engine.settings"
+      ],
+      "module": "plagiarism_engine.security.headers",
+      "path": "security/headers.py",
+      "purpose": "CORS configuration and security response headers.",
+      "settings_refs": [
+        "security"
+      ]
+    },
+    {
+      "classes": [
+        {
+          "bases": [],
+          "methods": [
+            {
+              "name": "check",
+              "signature": "def check(self, key: str) -> RateLimitDecision",
+              "tags": []
+            }
+          ],
+          "name": "InMemoryRateLimiter"
+        },
+        {
+          "bases": [],
+          "methods": [],
+          "name": "RateLimitDecision"
+        },
+        {
+          "bases": [
+            "Protocol"
+          ],
+          "methods": [
+            {
+              "name": "check",
+              "signature": "def check(self, key: str) -> RateLimitDecision",
+              "tags": []
+            }
+          ],
+          "name": "RateLimiter"
+        },
+        {
+          "bases": [],
+          "methods": [
+            {
+              "name": "check",
+              "signature": "def check(self, key: str) -> RateLimitDecision",
+              "tags": []
+            }
+          ],
+          "name": "RedisRateLimiter"
+        }
+      ],
+      "functions": [
+        {
+          "name": "build_rate_limit_dependency",
+          "signature": "def build_rate_limit_dependency(security: SecuritySettings | None=None, *, limiter: RateLimiter | None=None, storage_settings: StorageSettings | None=None, redis_client: object | None=None) -> Callable[[Request], Awaitable[None]]",
+          "tags": []
+        },
+        {
+          "name": "build_rate_limiter",
+          "signature": "def build_rate_limiter(security: SecuritySettings | None=None, *, storage_settings: StorageSettings | None=None, redis_client: object | None=None) -> RateLimiter",
+          "tags": []
+        }
+      ],
+      "imports": [
+        "plagiarism_engine.settings"
+      ],
+      "module": "plagiarism_engine.security.rate_limit",
+      "path": "security/rate_limit.py",
+      "purpose": "Per-client rate limiting with in-memory (default) and Redis backends.",
+      "settings_refs": [
+        "security",
+        "storage"
+      ]
+    },
+    {
       "classes": [
         {
           "bases": [
@@ -842,6 +1190,13 @@
             "BaseModel"
           ],
           "methods": [],
+          "name": "ObservabilitySettings"
+        },
+        {
+          "bases": [
+            "BaseModel"
+          ],
+          "methods": [],
           "name": "PipelineRunnerSettings"
         },
         {
@@ -850,6 +1205,20 @@
           ],
           "methods": [],
           "name": "PlagEngineSettings"
+        },
+        {
+          "bases": [
+            "BaseModel"
+          ],
+          "methods": [],
+          "name": "SecuritySettings"
+        },
+        {
+          "bases": [
+            "BaseModel"
+          ],
+          "methods": [],
+          "name": "ServerSettings"
         },
         {
           "bases": [
@@ -2312,6 +2681,7 @@
       ],
       "functions": [],
       "imports": [
+        "plagiarism_engine.observability.metrics",
         "plagiarism_engine.settings",
         "plagiarism_engine.stage4_semantic_search.embedding_cache",
         "plagiarism_engine.stage4_semantic_search.sentence_transformer_encoder"
@@ -3634,6 +4004,11 @@
       ],
       "functions": [
         {
+          "name": "create_app",
+          "signature": "def create_app(*, settings: PlagEngineSettings | None=None) -> FastAPI",
+          "tags": []
+        },
+        {
           "name": "enforce_total_request_size",
           "signature": "async def enforce_total_request_size(request: Request, call_next: Any) -> Any",
           "tags": []
@@ -3646,6 +4021,11 @@
         {
           "name": "http_exception_handler",
           "signature": "async def http_exception_handler(_request: Request, exc: HTTPException) -> JSONResponse",
+          "tags": []
+        },
+        {
+          "name": "metrics_endpoint",
+          "signature": "async def metrics_endpoint(_request: Request) -> Response",
           "tags": []
         },
         {
@@ -3667,8 +4047,10 @@
       "imports": [
         "plagiarism_engine",
         "plagiarism_engine.hybrid_pipeline",
+        "plagiarism_engine.observability",
         "plagiarism_engine.orchestration",
         "plagiarism_engine.pipeline_runner",
+        "plagiarism_engine.security",
         "plagiarism_engine.settings",
         "plagiarism_engine.stage6_ml_fusion",
         "plagiarism_engine.stage6_ml_fusion.ai_text_head"
@@ -3677,6 +4059,7 @@
       "path": "web.py",
       "purpose": "Secure FastAPI wrapper for the plagiarism engine.",
       "settings_refs": [
+        "observability.correlation_header",
         "web.max_input_bytes"
       ]
     }

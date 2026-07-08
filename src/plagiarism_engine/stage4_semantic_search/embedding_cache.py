@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections import OrderedDict
 from dataclasses import dataclass
 import hashlib
+import logging
 import time
 from typing import Callable, Mapping, Protocol, Sequence, runtime_checkable
 
@@ -13,6 +14,8 @@ from numpy.typing import NDArray
 
 from plagiarism_engine.settings import Stage4Settings, StorageSettings, default_settings
 
+
+LOGGER = logging.getLogger(__name__)
 
 Float32Vector = NDArray[np.float32]
 
@@ -306,9 +309,17 @@ def build_default_embedding_cache_backend(
     resolved_settings = storage_settings or default_settings.storage
     backend = resolved_settings.embedding_cache_backend
     if backend == "memory":
+        LOGGER.debug(
+            "embedding cache backend selected",
+            extra={"event": "embedding_cache_backend_selected", "backend": "memory"},
+        )
         return InMemoryEmbeddingCache(storage_settings=resolved_settings)
     if backend == "redis":
         from .redis_embedding_cache import RedisEmbeddingCacheBackend
 
+        LOGGER.info(
+            "embedding cache backend selected",
+            extra={"event": "embedding_cache_backend_selected", "backend": "redis"},
+        )
         return RedisEmbeddingCacheBackend(storage_settings=resolved_settings)
     raise ValueError(f"unsupported storage.embedding_cache_backend: {backend!r}.")

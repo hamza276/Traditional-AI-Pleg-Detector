@@ -436,6 +436,116 @@ class WebSettings(BaseModel):
     max_input_bytes: int = 1_000_000
 
 
+class ObservabilitySettings(BaseModel):
+    """Defaults for structured logging, Prometheus metrics, and OTel tracing.
+
+    Every knob here is additive and default-safe. Structured logging is only
+    installed when an entrypoint explicitly calls ``configure_logging`` (the
+    library never reconfigures a host application's logging on import); the
+    ``/metrics`` endpoint is a brand-new route that never alters any existing
+    response; and tracing is OFF by default and a pure no-op unless it is both
+    enabled here and the OpenTelemetry SDK happens to be installed (so CI never
+    needs a collector).
+    """
+
+    # -- Structured logging ---------------------------------------------------
+    log_level: str = "INFO"
+    # "json" emits one JSON object per line (production default); "text" keeps
+    # a human-friendly single-line format for local development.
+    log_format: str = "json"
+    # Inbound header carrying a caller-supplied correlation id; echoed back on
+    # every response and threaded through the pipeline/batch logs.
+    correlation_header: str = "X-Correlation-ID"
+
+    # -- Prometheus metrics ---------------------------------------------------
+    # Exposes the scrape endpoint. Recording is always cheap and import-safe;
+    # this only gates whether the route is mounted. No-op if prometheus_client
+    # is not installed.
+    metrics_enabled: bool = True
+    metrics_path: str = "/metrics"
+    # When True the metrics route is placed behind the same auth dependency as
+    # the scan route (only meaningful when security.auth_enabled is True).
+    metrics_require_auth: bool = False
+
+    # -- OpenTelemetry tracing (default OFF) ----------------------------------
+    tracing_enabled: bool = False
+    tracing_service_name: str = "plagiarism-engine"
+    # "none" installs a provider with no exporter (spans are created but not
+    # shipped anywhere -- safe for CI); "console" prints spans; "otlp" ships to
+    # tracing_otlp_endpoint. Any value is a no-op when tracing is disabled or
+    # the OpenTelemetry SDK is absent.
+    tracing_exporter: str = "none"
+    tracing_otlp_endpoint: str = ""
+    tracing_sample_ratio: float = 1.0
+
+
+class SecuritySettings(BaseModel):
+    """Defaults for API authentication, rate limiting, CORS, and headers.
+
+    The master switches (``auth_enabled``, ``rate_limit_enabled``,
+    ``cors_enabled``) all default to the pre-Phase-7 behavior: OFF/open. Turning
+    any one on is a single-setting change. No secret is ever hardcoded here --
+    ``api_keys`` and ``jwt_secret`` are empty by default and are meant to be
+    supplied via the environment (see ``.env.example``).
+    """
+
+    # -- Authentication (default DISABLED == fully open) ----------------------
+    auth_enabled: bool = False
+    # Comma-separated subset of {"api_key", "jwt"} accepted when auth is on.
+    auth_schemes: str = "api_key,jwt"
+
+    # API-key scheme
+    api_key_header: str = "X-API-Key"
+    # Comma/whitespace-separated accepted keys. EMPTY by default (no key is
+    # valid) -- populate via env, never commit real keys.
+    api_keys: str = ""
+
+    # JWT (bearer) scheme -- HS256 shared-secret by default.
+    jwt_secret: str = ""
+    jwt_algorithm: str = "HS256"
+    # Empty string means "do not verify this claim".
+    jwt_audience: str = ""
+    jwt_issuer: str = ""
+    jwt_leeway_seconds: int = 0
+
+    # -- Rate limiting (default DISABLED) -------------------------------------
+    rate_limit_enabled: bool = False
+    rate_limit_requests: int = 60
+    rate_limit_window_seconds: int = 60
+    # "memory" (per-process) | "redis" (shared across workers, uses
+    # storage.redis_url). fakeredis stands in for real Redis in tests.
+    rate_limit_backend: str = "memory"
+
+    # -- CORS (default DISABLED) ----------------------------------------------
+    cors_enabled: bool = False
+    # Comma-separated exact origins. SECURE DEFAULT: empty (no cross-origin
+    # access). Never combine "*" with cors_allow_credentials.
+    cors_allow_origins: str = ""
+    cors_allow_methods: str = "GET,POST,OPTIONS"
+    cors_allow_headers: str = "Authorization,Content-Type,X-API-Key,X-Correlation-ID"
+    cors_allow_credentials: bool = False
+    cors_max_age_seconds: int = 600
+
+    # -- Security response headers (default ENABLED, purely additive) ---------
+    security_headers_enabled: bool = True
+    # HSTS is only meaningful over HTTPS, so it stays OFF by default to avoid
+    # pinning plain-HTTP dev clients.
+    hsts_enabled: bool = False
+    hsts_max_age_seconds: int = 31_536_000
+
+
+class ServerSettings(BaseModel):
+    """Defaults for the production ASGI server process (uvicorn/gunicorn).
+
+    These are consumed by the container entrypoint and docker-compose via env
+    overrides; they do not affect in-process ``TestClient`` usage.
+    """
+
+    host: str = "0.0.0.0"  # noqa: S104 -- containers bind all interfaces by design
+    port: int = 8000
+    workers: int = 1
+
+
 class PlagEngineSettings(BaseSettings):
     """Root settings object aggregating every stage's configuration group.
 
@@ -462,6 +572,9 @@ class PlagEngineSettings(BaseSettings):
     storage: StorageSettings = Field(default_factory=StorageSettings)
     cli: CLISettings = Field(default_factory=CLISettings)
     web: WebSettings = Field(default_factory=WebSettings)
+    observability: ObservabilitySettings = Field(default_factory=ObservabilitySettings)
+    security: SecuritySettings = Field(default_factory=SecuritySettings)
+    server: ServerSettings = Field(default_factory=ServerSettings)
 
 
 default_settings = PlagEngineSettings()

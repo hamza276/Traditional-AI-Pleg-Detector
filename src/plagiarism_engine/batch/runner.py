@@ -4,9 +4,15 @@ from __future__ import annotations
 
 from concurrent.futures import Executor, ProcessPoolExecutor, ThreadPoolExecutor, as_completed
 from pathlib import Path
+import logging
 import time
 from typing import Sequence
 
+from plagiarism_engine.observability.context import bind_correlation_id, new_correlation_id
+from plagiarism_engine.observability.metrics import (
+    record_batch_documents,
+    record_batch_throughput,
+)
 from plagiarism_engine.settings import BatchSettings, StorageSettings, default_settings
 from plagiarism_engine.stage6_ml_fusion import StrictnessLevel
 
@@ -16,6 +22,8 @@ from .summary import BatchSummary, build_summary
 from .worker import DocOutcome, WorkerConfig, process_entry
 
 __all__ = ["run_batch"]
+
+LOGGER = logging.getLogger(__name__)
 
 _WORKER_BACKENDS: dict[str, type[Executor]] = {
     "thread": ThreadPoolExecutor,
@@ -86,6 +94,10 @@ def run_batch(
     if checkpoint_path is not None and resume:
         completed = load_checkpoint(checkpoint_path)
 
+    # One correlation id per batch run; each worker derives a per-document trace
+    # id from it (``{batch_id}:{entry_id}``) so every log line is traceable back
+    # to its batch and document.
+    batch_id = new_correlation_id()
     config = WorkerConfig(
         base_dir=str(resolved_base_dir),
         default_source_paths=tuple(default_source_paths),
@@ -96,6 +108,7 @@ def run_batch(
         retry_backoff_seconds=resolved_batch_settings.retry_backoff_seconds,
         retry_backoff_multiplier=resolved_batch_settings.retry_backoff_multiplier,
         storage_settings=resolved_storage_settings,
+        batch_id=batch_id,
     )
 
     pending: list[ManifestEntry] = []
@@ -110,27 +123,63 @@ def run_batch(
             pending.append(entry)
 
     flush_every = max(1, resolved_batch_settings.checkpoint_flush_every)
-    start_time = time.perf_counter()
-    if pending:
-        checkpoint_buffer: list[dict] = []
-        with executor_cls(max_workers=resolved_batch_settings.worker_count) as executor:
-            futures = [executor.submit(process_entry, entry, config) for entry in pending]
-            for future in as_completed(futures):
-                outcome = future.result()
-                outcomes.append(outcome)
-                if checkpoint_path is not None:
-                    checkpoint_buffer.append(outcome.to_dict())
-                    if len(checkpoint_buffer) >= flush_every:
-                        for record in checkpoint_buffer:
-                            append_checkpoint_record(checkpoint_path, record)
-                        checkpoint_buffer.clear()
-        if checkpoint_path is not None and checkpoint_buffer:
-            for record in checkpoint_buffer:
-                append_checkpoint_record(checkpoint_path, record)
-    wall_time_seconds = time.perf_counter() - start_time
+    with bind_correlation_id(batch_id):
+        LOGGER.info(
+            "batch run started",
+            extra={
+                "event": "batch_started",
+                "batch_id": batch_id,
+                "total_entries": len(entries),
+                "pending": len(pending),
+                "resumed": len(resumed_ids),
+                "worker_backend": resolved_batch_settings.worker_backend,
+                "worker_count": resolved_batch_settings.worker_count,
+            },
+        )
+        start_time = time.perf_counter()
+        fresh_outcomes: list[DocOutcome] = []
+        if pending:
+            checkpoint_buffer: list[dict] = []
+            with executor_cls(max_workers=resolved_batch_settings.worker_count) as executor:
+                futures = [executor.submit(process_entry, entry, config) for entry in pending]
+                for future in as_completed(futures):
+                    outcome = future.result()
+                    outcomes.append(outcome)
+                    fresh_outcomes.append(outcome)
+                    if checkpoint_path is not None:
+                        checkpoint_buffer.append(outcome.to_dict())
+                        if len(checkpoint_buffer) >= flush_every:
+                            for record in checkpoint_buffer:
+                                append_checkpoint_record(checkpoint_path, record)
+                            checkpoint_buffer.clear()
+            if checkpoint_path is not None and checkpoint_buffer:
+                for record in checkpoint_buffer:
+                    append_checkpoint_record(checkpoint_path, record)
+        wall_time_seconds = time.perf_counter() - start_time
 
-    return build_summary(
-        outcomes,
-        resumed_ids=resumed_ids,
-        wall_time_seconds=wall_time_seconds,
-    )
+        summary = build_summary(
+            outcomes,
+            resumed_ids=resumed_ids,
+            wall_time_seconds=wall_time_seconds,
+        )
+
+        # Metrics reflect only work done in THIS run (resumed entries were not
+        # reprocessed), and are recorded in the parent process so they are
+        # captured regardless of the thread/process worker backend.
+        succeeded_fresh = sum(1 for outcome in fresh_outcomes if outcome.status == "succeeded")
+        failed_fresh = sum(1 for outcome in fresh_outcomes if outcome.status == "failed")
+        record_batch_documents(succeeded=succeeded_fresh, failed=failed_fresh)
+        record_batch_throughput(summary.docs_per_second)
+        LOGGER.info(
+            "batch run complete",
+            extra={
+                "event": "batch_complete",
+                "batch_id": batch_id,
+                "total": summary.total,
+                "succeeded": summary.succeeded,
+                "failed": summary.failed,
+                "skipped_resumed": summary.skipped_resumed,
+                "docs_per_second": round(summary.docs_per_second, 4),
+            },
+        )
+        return summary

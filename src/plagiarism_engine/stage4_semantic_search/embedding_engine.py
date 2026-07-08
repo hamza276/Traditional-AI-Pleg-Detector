@@ -12,6 +12,7 @@ from typing import Protocol, Sequence, runtime_checkable
 import numpy as np
 from numpy.typing import NDArray
 
+from plagiarism_engine.observability.metrics import record_cache_lookup
 from plagiarism_engine.settings import Stage4Settings, default_settings
 
 from .embedding_cache import (
@@ -416,12 +417,17 @@ class VectorEmbeddingEngine:
 
         results = tuple(self._require_result(slot) for slot in result_slots)
         hits = sum(1 for result in results if result.from_cache)
+        misses = len(requests) - hits
+        # Observability side-effect only: recording cache metrics never alters
+        # the embeddings or stats returned below (and is a no-op when
+        # prometheus_client is absent).
+        record_cache_lookup(hits=hits, misses=misses)
         return EmbeddingEngineResult(
             embeddings=results,
             cache_stats=CacheLookupStats(
                 requested=len(requests),
                 hits=hits,
-                misses=len(requests) - hits,
+                misses=misses,
             ),
             planned_batches=planned_batches,
         )

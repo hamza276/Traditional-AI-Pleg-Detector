@@ -22,9 +22,19 @@
     "src/plagiarism_engine/cli.py": 84.85,
     "src/plagiarism_engine/hybrid_pipeline.py": 100.0,
     "src/plagiarism_engine/language_detection.py": 83.72,
+    "src/plagiarism_engine/observability/__init__.py": 100.0,
+    "src/plagiarism_engine/observability/context.py": 100.0,
+    "src/plagiarism_engine/observability/instrumentation.py": 100.0,
+    "src/plagiarism_engine/observability/logging_config.py": 86.0,
+    "src/plagiarism_engine/observability/metrics.py": 84.0,
+    "src/plagiarism_engine/observability/tracing.py": 46.0,
     "src/plagiarism_engine/orchestration/__init__.py": 100.0,
     "src/plagiarism_engine/orchestration/plagiarism_pipeline.py": 97.06,
     "src/plagiarism_engine/pipeline_runner.py": 96.12,
+    "src/plagiarism_engine/security/__init__.py": 100.0,
+    "src/plagiarism_engine/security/auth.py": 92.0,
+    "src/plagiarism_engine/security/headers.py": 96.0,
+    "src/plagiarism_engine/security/rate_limit.py": 90.0,
     "src/plagiarism_engine/settings.py": 100.0,
     "src/plagiarism_engine/stage1_ingestion_retrieval/__init__.py": 100.0,
     "src/plagiarism_engine/stage1_ingestion_retrieval/minhash_lsh_retriever.py": 82.61,
@@ -72,5 +82,5 @@
     "src/plagiarism_engine/stage6_ml_fusion/verdict_generator.py": 66.07,
     "src/plagiarism_engine/web.py": 88.89
   },
-  "total_percent_covered": 81.61
+  "total_percent_covered": 82.21
 }

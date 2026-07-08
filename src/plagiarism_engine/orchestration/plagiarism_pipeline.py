@@ -18,9 +18,12 @@ from __future__ import annotations
 from collections import Counter
 from dataclasses import dataclass
 import hashlib
+import logging
 import math
 from typing import Mapping, Sequence
 
+from plagiarism_engine.observability import observe_stage
+from plagiarism_engine.observability.metrics import record_verdict
 from plagiarism_engine.language_detection import (
     LangidLanguageDetector,
     LanguageDetectionSettings,
@@ -83,6 +86,8 @@ __all__ = [
     "PlagiarismPipeline",
     "derive_document_id",
 ]
+
+LOGGER = logging.getLogger(__name__)
 
 
 def derive_document_id(raw_text: str) -> str:
@@ -354,42 +359,50 @@ class PlagiarismPipeline:
             suspicious_document_id,
             suspicious_text,
         )
-        stage1_candidates = self._retrieve_candidates(suspicious_document)
+        with observe_stage("stage1"):
+            stage1_candidates = self._retrieve_candidates(suspicious_document)
 
-        composer = VerificationComposer(
-            chunk_provider=self._corpus,
-            idf_weighter=StaticIDFWeighter(
-                self._corpus.build_idf_weights(),
+        with observe_stage("stage2"):
+            composer = VerificationComposer(
+                chunk_provider=self._corpus,
+                idf_weighter=StaticIDFWeighter(
+                    self._corpus.build_idf_weights(),
+                    stage2_settings=self._stage2_settings,
+                ),
                 stage2_settings=self._stage2_settings,
-            ),
-            stage2_settings=self._stage2_settings,
-        )
-        verification_results = composer.verify(stage1_candidates)
+            )
+            verification_results = composer.verify(stage1_candidates)
 
         if not verification_results:
-            stage4_result = self._best_stage4_result(suspicious_document)
+            with observe_stage("stage4"):
+                stage4_result = self._best_stage4_result(suspicious_document)
             if stage4_result is not None and stage4_result.matches:
-                return self._verdict_generator.generate(
-                    stage4_results=(stage4_result,),
+                with observe_stage("stage6"):
+                    verdict = self._verdict_generator.generate(
+                        stage4_results=(stage4_result,),
+                        document_id=suspicious_document_id,
+                        source_document_id=stage4_result.source_document_id,
+                        strictness=strictness,
+                    )
+                return self._finalize_verdict(verdict)
+            with observe_stage("stage6"):
+                verdict = self._verdict_generator.generate(
                     document_id=suspicious_document_id,
-                    source_document_id=stage4_result.source_document_id,
+                    source_document_id=None,
                     strictness=strictness,
                 )
-            return self._verdict_generator.generate(
-                document_id=suspicious_document_id,
-                source_document_id=None,
-                strictness=strictness,
-            )
+            return self._finalize_verdict(verdict)
 
-        orchestrator = AlignmentOrchestrator(
-            slice_store=self._corpus,
-            stage3_settings=self._stage3_settings,
-        )
-        stage3_results = orchestrator.run(verification_results)
-        stage3_by_pair = {
-            (result.suspicious_document_id, result.source_document_id): result
-            for result in stage3_results
-        }
+        with observe_stage("stage3"):
+            orchestrator = AlignmentOrchestrator(
+                slice_store=self._corpus,
+                stage3_settings=self._stage3_settings,
+            )
+            stage3_results = orchestrator.run(verification_results)
+            stage3_by_pair = {
+                (result.suspicious_document_id, result.source_document_id): result
+                for result in stage3_results
+            }
 
         best_verification = self._select_best_pair(verification_results, stage3_by_pair)
         best_source_id = best_verification.source_document_id
@@ -399,17 +412,43 @@ class PlagiarismPipeline:
             for candidate in stage1_candidates
             if candidate.source_document_id == best_source_id
         )
-        stage4_result = self._stage4_result_for_source(suspicious_document, best_source_id)
+        with observe_stage("stage4"):
+            stage4_result = self._stage4_result_for_source(suspicious_document, best_source_id)
 
-        return self._verdict_generator.generate(
-            stage1_results=best_stage1_candidates,
-            stage2_results=(best_verification,),
-            stage3_results=(best_stage3,),
-            stage4_results=(stage4_result,) if stage4_result is not None else (),
-            document_id=suspicious_document_id,
-            source_document_id=best_source_id,
-            strictness=strictness,
+        with observe_stage("stage6"):
+            verdict = self._verdict_generator.generate(
+                stage1_results=best_stage1_candidates,
+                stage2_results=(best_verification,),
+                stage3_results=(best_stage3,),
+                stage4_results=(stage4_result,) if stage4_result is not None else (),
+                document_id=suspicious_document_id,
+                source_document_id=best_source_id,
+                strictness=strictness,
+            )
+        return self._finalize_verdict(verdict)
+
+    @staticmethod
+    def _finalize_verdict(verdict: PlagiarismVerdict) -> PlagiarismVerdict:
+        """Record the verdict-band metric and emit a leak-safe completion log.
+
+        Behavior-preserving: the verdict is returned unchanged. Only IDs,
+        counts, and the verdict band are logged -- never suspicious or source
+        text -- preserving the tested leak-safety guarantee.
+        """
+
+        band = str(verdict.label.value)
+        record_verdict(band)
+        LOGGER.info(
+            "plagiarism check complete",
+            extra={
+                "event": "plagiarism_check",
+                "document_id": verdict.document_id,
+                "source_document_id": verdict.source_document_id,
+                "verdict": band,
+                "should_review": bool(verdict.should_review),
+            },
         )
+        return verdict
 
     def _document_scope(self, document: IngestedDocument, *, scope_id: str) -> TextScope:
         """Build a whole-document Stage 4 ``TextScope`` from an ingested document."""
