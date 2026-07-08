@@ -89,7 +89,7 @@ def verify_jwt_token(token: str, security: SecuritySettings) -> dict[str, Any]:
     if not security.jwt_secret:
         raise ValueError("jwt_secret is not configured; JWT authentication is disabled.")
 
-    options: dict[str, bool] = {}
+    options: dict[str, Any] = {}
     decode_kwargs: dict[str, Any] = {
         "algorithms": [security.jwt_algorithm],
         "leeway": security.jwt_leeway_seconds,
@@ -100,6 +100,14 @@ def verify_jwt_token(token: str, security: SecuritySettings) -> dict[str, Any]:
         options["verify_aud"] = False
     if security.jwt_issuer:
         decode_kwargs["issuer"] = security.jwt_issuer
+    # Require the configured claims (``exp`` by default). PyJWT only *checks*
+    # expiry when ``exp`` is present, so without this a token minted without an
+    # ``exp`` claim would authenticate indefinitely. ``require`` rejects any
+    # token missing a required claim; ``verify_exp`` stays on so present
+    # expiries are still enforced.
+    required_claims = parse_delimited(security.jwt_required_claims)
+    if required_claims:
+        options["require"] = list(required_claims)
     if options:
         decode_kwargs["options"] = options
 

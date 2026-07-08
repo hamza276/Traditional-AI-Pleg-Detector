@@ -58,11 +58,21 @@ Regression tests (`tests/test_web_helpers.py`):
 `test_route_label_matched_route_uses_templated_path`. No existing assertion
 changed; no detection algorithm or default value affected.
 
-### SEC-3 — JWT `exp` claim not required; non-expiring tokens accepted forever — **MED** — open
-`security/auth.py` `verify_jwt_token` (~L92-107) calls `jwt.decode` without
+### SEC-3 — JWT `exp` claim not required; non-expiring tokens accepted forever — **MED** — fixed (this commit)
+`security/auth.py` `verify_jwt_token` (~L92-107) called `jwt.decode` without
 `options={"require": ["exp"]}`. PyJWT only checks `exp` when present, so a token
-minted without `exp` authenticates indefinitely. Fix: require `exp` (and
-consider `require` for `iat`/`nbf`) so every accepted token has an expiry.
+minted without `exp` authenticated indefinitely. **Fix:** `verify_jwt_token`
+now passes `options={"require": [...]}` (with `verify_exp` left on) so every
+accepted token must carry the required claims. The required-claims set is
+settings-driven via the new `security.jwt_required_claims` (comma/whitespace
+list, default `"exp"`) — only `exp` is required by default; `iat`/`nbf` were
+not added so existing valid-token tests (which omit them) still pass. A validly
+signed token lacking `exp` now hits the same generic 401 path as any other
+invalid token. Regression tests (`tests/test_security_auth.py`):
+`test_enabled_rejects_jwt_without_exp`, `test_verify_jwt_rejects_token_without_exp`,
+`test_verify_jwt_accepts_token_with_future_exp`,
+`test_verify_jwt_required_claims_overridable`. No existing assertion changed; no
+detection algorithm or default verdict value affected.
 
 ### S6-2 — `_reduce_feature_values` reduces mean-named features by MAX — **MED** — open
 `stage6_ml_fusion/verdict_generator.py` `_reduce_feature_values` (~L359-384)

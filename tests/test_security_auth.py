@@ -188,3 +188,37 @@ def test_verify_jwt_audience_and_issuer() -> None:
     )
     with pytest.raises(ValueError):
         verify_jwt_token(wrong_aud, security)
+
+
+# ---------------------------------------------------------------------------
+# SEC-3: exp claim is required so tokens cannot authenticate forever
+# ---------------------------------------------------------------------------
+
+
+def test_enabled_rejects_jwt_without_exp() -> None:
+    """A validly-signed token lacking ``exp`` is rejected (was accepted before)."""
+    client = _app(SecuritySettings(auth_enabled=True, jwt_secret=_SECRET))
+    token = _jwt({"sub": "no-expiry"})  # no exp claim
+    response = client.get("/protected", headers={"Authorization": f"Bearer {token}"})
+    assert response.status_code == 401
+
+
+def test_verify_jwt_rejects_token_without_exp() -> None:
+    security = SecuritySettings(auth_enabled=True, jwt_secret=_SECRET)
+    with pytest.raises(ValueError):
+        verify_jwt_token(_jwt({"sub": "u"}), security)
+
+
+def test_verify_jwt_accepts_token_with_future_exp() -> None:
+    security = SecuritySettings(auth_enabled=True, jwt_secret=_SECRET)
+    claims = verify_jwt_token(_jwt({"sub": "u", "exp": int(time.time()) + 60}), security)
+    assert claims["sub"] == "u"
+
+
+def test_verify_jwt_required_claims_overridable() -> None:
+    """The required-claims set is settings-driven; emptying it disables the check."""
+    security = SecuritySettings(
+        auth_enabled=True, jwt_secret=_SECRET, jwt_required_claims=""
+    )
+    claims = verify_jwt_token(_jwt({"sub": "u"}), security)
+    assert claims["sub"] == "u"

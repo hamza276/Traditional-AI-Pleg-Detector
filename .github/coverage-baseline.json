@@ -32,7 +32,7 @@
     "src/plagiarism_engine/orchestration/plagiarism_pipeline.py": 97.06,
     "src/plagiarism_engine/pipeline_runner.py": 96.12,
     "src/plagiarism_engine/security/__init__.py": 100.0,
-    "src/plagiarism_engine/security/auth.py": 92.0,
+    "src/plagiarism_engine/security/auth.py": 95.29,
     "src/plagiarism_engine/security/headers.py": 96.0,
     "src/plagiarism_engine/security/rate_limit.py": 93.48,
     "src/plagiarism_engine/settings.py": 100.0,

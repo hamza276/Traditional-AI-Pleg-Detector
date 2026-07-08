@@ -507,6 +507,10 @@ class SecuritySettings(BaseModel):
     jwt_audience: str = ""
     jwt_issuer: str = ""
     jwt_leeway_seconds: int = 0
+    # Claims that MUST be present for a token to be accepted (comma/whitespace
+    # separated). Defaults to requiring ``exp`` so a token minted without an
+    # expiry is rejected rather than authenticating forever.
+    jwt_required_claims: str = "exp"
 
     # -- Rate limiting (default DISABLED) -------------------------------------
     rate_limit_enabled: bool = False
