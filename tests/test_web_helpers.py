@@ -1,0 +1,165 @@
+"""Direct unit tests for web.py's synchronous/handler helpers.
+
+These call the helpers directly (in the test's own thread) rather than through
+the TestClient portal, so the branches are traced deterministically. They cover
+the numeric-coercion, env-parsing, size-validation, and sanitised-error paths.
+"""
+
+from __future__ import annotations
+
+import asyncio
+from types import SimpleNamespace
+
+from fastapi import HTTPException, status
+import numpy as np
+import pytest
+
+import plagiarism_engine.web as web
+
+
+# ---------------------------------------------------------------------------
+# _rounded_float
+# ---------------------------------------------------------------------------
+
+
+def test_rounded_float_numpy_integer() -> None:
+    assert web._rounded_float(np.int64(5)) == 5.0
+
+
+def test_rounded_float_numpy_floating() -> None:
+    assert web._rounded_float(np.float32(1.5)) == 1.5
+
+
+def test_rounded_float_plain_number() -> None:
+    assert web._rounded_float(2) == 2.0
+    assert web._rounded_float(3.14159265) == 3.141593  # rounded to 6 digits
+
+
+def test_rounded_float_other_type_falls_back_to_float() -> None:
+    # A non-numpy, non-(int|float) numeric-like value hits the final else branch.
+    assert web._rounded_float("4.5") == 4.5
+
+
+def test_rounded_float_rejects_non_finite() -> None:
+    with pytest.raises(ValueError):
+        web._rounded_float(float("inf"))
+    with pytest.raises(ValueError):
+        web._rounded_float(float("nan"))
+
+
+# ---------------------------------------------------------------------------
+# _positive_int_env
+# ---------------------------------------------------------------------------
+
+
+def test_positive_int_env_default_when_unset(monkeypatch) -> None:
+    monkeypatch.delenv("PLAGENGINE_TEST_INT", raising=False)
+    assert web._positive_int_env("PLAGENGINE_TEST_INT", 42) == 42
+
+
+def test_positive_int_env_invalid_returns_default(monkeypatch) -> None:
+    monkeypatch.setenv("PLAGENGINE_TEST_INT", "not-an-int")
+    assert web._positive_int_env("PLAGENGINE_TEST_INT", 7) == 7
+
+
+def test_positive_int_env_non_positive_returns_default(monkeypatch) -> None:
+    monkeypatch.setenv("PLAGENGINE_TEST_INT", "-3")
+    assert web._positive_int_env("PLAGENGINE_TEST_INT", 9) == 9
+
+
+def test_positive_int_env_valid(monkeypatch) -> None:
+    monkeypatch.setenv("PLAGENGINE_TEST_INT", "123")
+    assert web._positive_int_env("PLAGENGINE_TEST_INT", 9) == 123
+
+
+# ---------------------------------------------------------------------------
+# _validate_text_input_size
+# ---------------------------------------------------------------------------
+
+
+def test_validate_text_input_size_rejects_oversized() -> None:
+    with pytest.raises(HTTPException) as excinfo:
+        web._validate_text_input_size("x" * 100, max_bytes=10)
+    assert excinfo.value.status_code == status.HTTP_413_REQUEST_ENTITY_TOO_LARGE
+
+
+def test_validate_text_input_size_allows_within_limit() -> None:
+    web._validate_text_input_size("short", max_bytes=1000)  # no raise
+
+
+# ---------------------------------------------------------------------------
+# Error handlers (async, but run in the test thread -> deterministic tracing)
+# ---------------------------------------------------------------------------
+
+
+def test_request_validation_handler_returns_sanitised_422() -> None:
+    response = asyncio.run(web.request_validation_exception_handler(None, None))
+    assert response.status_code == 422
+
+
+def test_http_exception_handler_passes_through_headers() -> None:
+    exc = HTTPException(status_code=401, detail="nope", headers={"WWW-Authenticate": "Bearer"})
+    response = asyncio.run(web.http_exception_handler(None, exc))
+    assert response.status_code == 401
+    assert response.headers.get("WWW-Authenticate") == "Bearer"
+
+
+def test_http_exception_handler_non_string_detail() -> None:
+    exc = HTTPException(status_code=400, detail={"structured": "detail"})
+    response = asyncio.run(web.http_exception_handler(None, exc))
+    assert response.status_code == 400
+
+
+# ---------------------------------------------------------------------------
+# enforce_total_request_size (invalid + oversized Content-Length branches)
+# ---------------------------------------------------------------------------
+
+
+def _fake_request(method: str, content_length: str | None) -> SimpleNamespace:
+    headers: dict[str, str] = {}
+    if content_length is not None:
+        headers["content-length"] = content_length
+    return SimpleNamespace(method=method, headers=headers)
+
+
+def test_enforce_size_rejects_invalid_content_length() -> None:
+    async def _call_next(_request):  # pragma: no cover - not reached on this path
+        return "unused"
+
+    with pytest.raises(HTTPException) as excinfo:
+        asyncio.run(
+            web.enforce_total_request_size(_fake_request("POST", "not-a-number"), _call_next)
+        )
+    assert excinfo.value.status_code == status.HTTP_400_BAD_REQUEST
+
+
+def test_enforce_size_rejects_oversized_content_length(monkeypatch) -> None:
+    monkeypatch.setenv("PLAGIARISM_ENGINE_MAX_REQUEST_BYTES", "10")
+
+    async def _call_next(_request):  # pragma: no cover - not reached on this path
+        return "unused"
+
+    response = asyncio.run(
+        web.enforce_total_request_size(_fake_request("POST", "1000000"), _call_next)
+    )
+    assert response.status_code == status.HTTP_413_REQUEST_ENTITY_TOO_LARGE
+
+
+def test_enforce_size_passes_through_small_request() -> None:
+    async def _call_next(_request):
+        return "passed-through"
+
+    result = asyncio.run(
+        web.enforce_total_request_size(_fake_request("POST", "5"), _call_next)
+    )
+    assert result == "passed-through"
+
+
+def test_enforce_size_ignores_get_requests() -> None:
+    async def _call_next(_request):
+        return "get-ok"
+
+    result = asyncio.run(
+        web.enforce_total_request_size(_fake_request("GET", None), _call_next)
+    )
+    assert result == "get-ok"
