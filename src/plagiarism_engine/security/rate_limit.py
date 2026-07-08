@@ -2,9 +2,12 @@
 
 Both backends implement a fixed-window counter: at most ``rate_limit_requests``
 requests are allowed per ``rate_limit_window_seconds`` window per client. The
-client key is the presented API key when available, else the peer IP -- so a
-shared IP behind many keys is limited per key, and anonymous callers are limited
-per IP.
+client key is the presented API key **only when it is a configured key**
+(``security.api_keys``), else the peer IP -- so known clients get a per-key
+budget while everyone else, including a caller presenting an unrecognised key,
+is limited per IP. Keying on the raw, unvalidated header would let an anonymous
+attacker mint a fresh bucket per request by rotating a random ``X-API-Key`` and
+escape the limiter entirely, so only validated keys are trusted as bucket ids.
 
 Default OFF: :func:`build_rate_limit_dependency` returns a pass-through when
 ``security.rate_limit_enabled`` is False, so existing behavior is unchanged. The
@@ -21,6 +24,7 @@ from typing import Awaitable, Callable, Final, Protocol
 
 from fastapi import HTTPException, Request, status
 
+from plagiarism_engine.security.auth import parse_delimited
 from plagiarism_engine.settings import (
     SecuritySettings,
     StorageSettings,
@@ -165,11 +169,18 @@ def build_rate_limiter(
     )
 
 
-def _client_key(request: Request, api_key_header: str) -> str:
-    """Derive the rate-limit key: API key if presented, else the peer IP."""
+def _client_key(
+    request: Request, api_key_header: str, valid_api_keys: frozenset[str]
+) -> str:
+    """Derive the rate-limit key: a *configured* API key if presented, else peer IP.
+
+    Only keys that appear in ``security.api_keys`` are trusted as bucket ids; an
+    unrecognised or absent key falls back to the peer IP. This prevents a caller
+    from escaping the limiter by rotating a random, never-configured API key.
+    """
 
     presented = request.headers.get(api_key_header)
-    if presented:
+    if presented and presented in valid_api_keys:
         return f"key:{presented}"
     client = request.client
     host = client.host if client is not None else "unknown"
@@ -201,9 +212,12 @@ def build_rate_limit_dependency(
         resolved, storage_settings=storage_settings, redis_client=redis_client
     )
     api_key_header = resolved.api_key_header
+    valid_api_keys = frozenset(parse_delimited(resolved.api_keys))
 
     async def _dependency(request: Request) -> None:
-        decision = active_limiter.check(_client_key(request, api_key_header))
+        decision = active_limiter.check(
+            _client_key(request, api_key_header, valid_api_keys)
+        )
         if not decision.allowed:
             raise HTTPException(
                 status_code=status.HTTP_429_TOO_MANY_REQUESTS,

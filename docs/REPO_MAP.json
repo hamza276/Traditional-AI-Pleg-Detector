@@ -1145,6 +1145,7 @@
         }
       ],
       "imports": [
+        "plagiarism_engine.security.auth",
         "plagiarism_engine.settings"
       ],
       "module": "plagiarism_engine.security.rate_limit",

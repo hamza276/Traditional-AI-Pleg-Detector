@@ -1,0 +1,85 @@
+# Audit backlog
+
+Confirmed bugs found by a full-codebase audit of the detection pipeline,
+orchestration, and the production-hardening layers (security / web /
+observability / batch). We fix these **one at a time**, each with a
+regression test, then move on to the deferred data + training + eval phases.
+
+Convention: one row per finding. `Status` is `open`, `fixed (<commit>)`, or
+`wontfix (<reason>)`. Severity is the audit's assessment. Ranked most-severe
+first. Do not delete fixed rows — they document what changed and why.
+
+## Open / fixed
+
+### SEC-1 — Rate-limit bypass via attacker-controlled `X-API-Key` header — **HIGH** — fixed (this commit)
+`security/rate_limit.py` `_client_key` bucketed requests by the raw,
+*unvalidated* `X-API-Key` header. An anonymous caller could rotate a fresh
+random key on every request, minting a new fixed-window bucket each time and
+never being throttled — defeating the limiter's entire purpose (DoS/abuse
+protection), even with `rate_limit_enabled=True`.
+**Fix:** only trust a presented key as the bucket id when it is a *configured*
+key (`security.api_keys`); unrecognised/absent keys fall back to the peer-IP
+bucket. Regression tests: `test_dependency_ignores_unconfigured_api_key_and_limits_per_ip`,
+`test_dependency_configured_key_gets_own_budget_apart_from_ip`. Existing
+`test_dependency_limits_per_api_key` was renamed + updated (it encoded the
+buggy header-trust behavior) — called out in the fix commit.
+
+### ORCH-1 — Paraphrase-fallback Stage 4 can attribute plagiarism to a prior *suspicious* doc — **MED-HIGH** — open
+`orchestration/plagiarism_pipeline.py` `_best_stage4_result` (~L518-522) builds
+its fallback candidate set from `corpus.document_ids()`, which includes every
+*ingested* document — including previously-checked **suspicious** inputs, which
+`ingest_document` stores but never adds to the retrieval index/source set. In
+the designed "index once, check many" reuse pattern, the fallback semantic scan
+can select a prior suspicious doc as the best match, so `source_document_id`
+points at a document that was never part of the reference corpus.
+**Note:** changes verdict/attribution behavior → requires golden-value tests and
+an explicit flag when fixed. Fix: restrict the fallback set to actually-indexed
+source ids (mirror the source-id tracking used by `_source_document_count`).
+
+### S4-1 — Raw-similarity prefetch drops the strongest *calibrated* cross-lingual match — **MED-HIGH** — open
+`stage4_semantic_search/orchestrator.py` (~L277-286) prefetches neighbors ranked
+by **raw** cosine similarity, then calibration re-ranks/thresholds by
+**calibrated** similarity. Because each source segment's language pair can carry
+a different scale/bias, a match that would win after calibration can be excluded
+from the raw prefetch entirely and never scored. Defeats the cross-lingual
+purpose whenever `len(source_segments) > raw_top_k` and language scales differ.
+**Note:** recall/verdict-affecting → golden tests + flag when fixed.
+
+### SEC-2 — Unbounded metric label cardinality from unmatched routes — **MED** — open
+`web.py` `_route_label` (~L283-287) falls back to the raw request path for
+requests that match no route (404s), so an attacker GETting thousands of unique
+non-existent paths mints unbounded `route` label series on the HTTP counter +
+histogram → Prometheus registry memory growth. Fix: use a fixed sentinel (e.g.
+`"<unmatched>"`) when `scope["route"]` is unset.
+
+### SEC-3 — JWT `exp` claim not required; non-expiring tokens accepted forever — **MED** — open
+`security/auth.py` `verify_jwt_token` (~L92-107) calls `jwt.decode` without
+`options={"require": ["exp"]}`. PyJWT only checks `exp` when present, so a token
+minted without `exp` authenticates indefinitely. Fix: require `exp` (and
+consider `require` for `iat`/`nbf`) so every accepted token has an expiry.
+
+### S6-2 — `_reduce_feature_values` reduces mean-named features by MAX — **MED** — open
+`stage6_ml_fusion/verdict_generator.py` `_reduce_feature_values` (~L359-384)
+matches substrings `similarity/coverage/confidence/ratio/score` → `max()` before
+the mean fallback, so `stage3_mean_alignment_similarity`,
+`stage4_mean_topk_calibrated_similarity`, `stage5_mean_anomaly_score` are
+max-reduced when multiple same-stage results are aggregated. Masked by the
+internal pipeline (one result per stage), but wrong for direct multi-result
+`VerdictGenerator` callers. **Note:** verdict-affecting → golden tests + flag.
+
+## Low severity (tracked, batchable)
+
+- **SEC-4** — API-key membership isn't constant-time (`auth.py:151-154`); use `hmac.compare_digest`.
+- **SEC-5** — 500 responses lose the correlation id (`web.py`): the observability middleware exits its `bind_correlation_id` block before the outer error handler runs, so `X-Correlation-ID` is `None` on unhandled 500s.
+- **SEC-6** — `configure_logging(force=True)` in text mode stacks duplicate handlers (`logging_config.py:150-157`): cleanup only removes `JsonLogFormatter` handlers.
+- **SEC-7** — Redis limiter INCR/EXPIRE non-atomic (`rate_limit.py:117-126`): a crash between them leaves a TTL-less key → permanent lockout. Use `SET NX EX` + `INCR` or a Lua script.
+- **S1-1** — `include_self=False` cap off-by-one in hot buckets (`minhash_lsh_retriever.py:590-603`): self-chunk consumes a scoring slot before being filtered.
+- **S1-2** — Uncaught `ValueError` if a stitched window exceeds `max_sequence_tokens` (`composer.py:196-199`); config-dependent (`stitcher_max_window_tokens > max_sequence_tokens`).
+- **S1-3** — Redis metadata validator omits the non-finite-float check the in-memory one enforces (`redis_storage_backend.py:240-249`); reachable only via a direct `save_chunk_metadata`.
+- **S4-2** — `_split_text_request` always records `token_count = 1` and mixes char/token weight units in `_aggregate_frames` (`embedding_engine.py:500`); triggers only for a single multi-thousand-char "token".
+- **S4-3** — Redis embedding-cache LRU zset not pruned on TTL expiry (`redis_embedding_cache.py`); causes premature eviction / member leak, never a wrong verdict.
+
+## Deferred (not bugs — planned next phase)
+
+ai-text labeled-data sourcing, real model training, and an evaluation harness.
+The ai_text head weights are intentionally untrained heuristic placeholders.

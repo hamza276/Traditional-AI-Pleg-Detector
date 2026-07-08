@@ -34,7 +34,7 @@
     "src/plagiarism_engine/security/__init__.py": 100.0,
     "src/plagiarism_engine/security/auth.py": 92.0,
     "src/plagiarism_engine/security/headers.py": 96.0,
-    "src/plagiarism_engine/security/rate_limit.py": 90.0,
+    "src/plagiarism_engine/security/rate_limit.py": 93.48,
     "src/plagiarism_engine/settings.py": 100.0,
     "src/plagiarism_engine/stage1_ingestion_retrieval/__init__.py": 100.0,
     "src/plagiarism_engine/stage1_ingestion_retrieval/minhash_lsh_retriever.py": 82.61,

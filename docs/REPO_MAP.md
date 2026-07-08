@@ -426,7 +426,7 @@ CORS configuration and security response headers.
 
 Per-client rate limiting with in-memory (default) and Redis backends.
 
-**Imports:** `plagiarism_engine.settings`
+**Imports:** `plagiarism_engine.security.auth`, `plagiarism_engine.settings`
 **Settings referenced:** `security`, `storage`
 
 **Classes:**
@@ -1382,7 +1382,7 @@ Secure FastAPI wrapper for the plagiarism engine.
 - `plagiarism_engine.security` -> imports -> [plagiarism_engine.security.auth, plagiarism_engine.security.headers, plagiarism_engine.security.rate_limit]
 - `plagiarism_engine.security.auth` -> imports -> [plagiarism_engine.settings]
 - `plagiarism_engine.security.headers` -> imports -> [plagiarism_engine.security.auth, plagiarism_engine.settings]
-- `plagiarism_engine.security.rate_limit` -> imports -> [plagiarism_engine.settings]
+- `plagiarism_engine.security.rate_limit` -> imports -> [plagiarism_engine.security.auth, plagiarism_engine.settings]
 - `plagiarism_engine.settings` -> imports -> []
 - `plagiarism_engine.stage1_ingestion_retrieval` -> imports -> [plagiarism_engine.stage1_ingestion_retrieval.minhash_lsh_retriever, plagiarism_engine.stage1_ingestion_retrieval.redis_storage_backend, plagiarism_engine.stage1_ingestion_retrieval.text_ingestor, plagiarism_engine.stage1_ingestion_retrieval.tokenizer_chunker, plagiarism_engine.stage1_ingestion_retrieval.winnowing_fingerprinter]
 - `plagiarism_engine.stage1_ingestion_retrieval.minhash_lsh_retriever` -> imports -> [plagiarism_engine.settings, plagiarism_engine.stage1_ingestion_retrieval.redis_storage_backend, plagiarism_engine.stage1_ingestion_retrieval.tokenizer_chunker]

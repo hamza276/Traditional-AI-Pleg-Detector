@@ -134,16 +134,63 @@ def test_dependency_returns_429_after_limit() -> None:
     assert blocked.json() == {"detail": "Rate limit exceeded."}
 
 
-def test_dependency_limits_per_api_key() -> None:
+def test_dependency_limits_per_configured_api_key() -> None:
+    # Only keys configured in ``api_keys`` earn their own per-key bucket.
+    # (Assertion updated from the pre-fix behavior, which trusted the raw header
+    # regardless of whether the key was configured -- the SEC-1 bypass.)
     dependency = build_rate_limit_dependency(
         SecuritySettings(
-            rate_limit_enabled=True, rate_limit_requests=1, rate_limit_window_seconds=60
+            rate_limit_enabled=True,
+            rate_limit_requests=1,
+            rate_limit_window_seconds=60,
+            api_keys="alice,bob",
         )
     )
     client = _app(dependency)
     assert client.get("/limited", headers={"X-API-Key": "alice"}).status_code == 200
-    # Different key -> its own budget, even from the same client IP.
+    # Different *configured* key -> its own budget, even from the same client IP.
     assert client.get("/limited", headers={"X-API-Key": "bob"}).status_code == 200
+    assert client.get("/limited", headers={"X-API-Key": "alice"}).status_code == 429
+
+
+def test_dependency_ignores_unconfigured_api_key_and_limits_per_ip() -> None:
+    # Regression for SEC-1: an anonymous attacker cannot escape the limiter by
+    # rotating a fresh, never-configured X-API-Key on every request. Unrecognised
+    # keys collapse to the peer-IP bucket and are throttled together.
+    dependency = build_rate_limit_dependency(
+        SecuritySettings(
+            rate_limit_enabled=True,
+            rate_limit_requests=2,
+            rate_limit_window_seconds=60,
+            api_keys="alice",  # only "alice" is configured
+        )
+    )
+    client = _app(dependency)
+    codes = [
+        client.get("/limited", headers={"X-API-Key": f"rand-{i}"}).status_code
+        for i in range(3)
+    ]
+    # All three distinct random keys share the single IP bucket: 3rd is blocked.
+    assert codes == [200, 200, 429]
+
+
+def test_dependency_configured_key_gets_own_budget_apart_from_ip() -> None:
+    # A configured key still gets an independent budget from anonymous IP traffic,
+    # so a legitimate client is not starved by unauthenticated callers.
+    dependency = build_rate_limit_dependency(
+        SecuritySettings(
+            rate_limit_enabled=True,
+            rate_limit_requests=1,
+            rate_limit_window_seconds=60,
+            api_keys="alice",
+        )
+    )
+    client = _app(dependency)
+    # Exhaust the anonymous IP bucket.
+    assert client.get("/limited").status_code == 200
+    assert client.get("/limited").status_code == 429
+    # The configured key is unaffected -> still has its own budget.
+    assert client.get("/limited", headers={"X-API-Key": "alice"}).status_code == 200
     assert client.get("/limited", headers={"X-API-Key": "alice"}).status_code == 429
 
 
