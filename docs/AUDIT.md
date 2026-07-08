@@ -85,7 +85,7 @@ internal pipeline (one result per stage), but wrong for direct multi-result
 
 ## Low severity (tracked, batchable)
 
-- **SEC-4** — API-key membership isn't constant-time (`auth.py:151-154`); use `hmac.compare_digest`.
+- **SEC-4** — API-key membership isn't constant-time (`auth.py:151-154`); use `hmac.compare_digest`. — fixed (this commit): `build_auth_dependency` now validates a presented key via the new `_api_key_matches` helper, which compares it against each configured key with `hmac.compare_digest` over UTF-8 bytes and does not short-circuit on the first match — so response time no longer leaks key material. Same keys accepted/rejected, same generic 401 path. Regression tests (`tests/test_security_auth.py`): `test_sec4_configured_api_key_still_accepted`, `test_sec4_wrong_api_key_still_rejected`, `test_sec4_empty_api_key_still_rejected`, `test_sec4_missing_api_key_still_rejected`, `test_sec4_api_key_matches_helper_accepts_only_configured_keys`, `test_sec4_api_key_matches_non_ascii_rejects_without_raising`, `test_sec4_api_key_matches_empty_keyset_never_matches`. No existing assertion changed; no detection algorithm or default value affected.
 - **SEC-5** — 500 responses lose the correlation id (`web.py`): the observability middleware exits its `bind_correlation_id` block before the outer error handler runs, so `X-Correlation-ID` is `None` on unhandled 500s.
 - **SEC-6** — `configure_logging(force=True)` in text mode stacks duplicate handlers (`logging_config.py:150-157`): cleanup only removes `JsonLogFormatter` handlers.
 - **SEC-7** — Redis limiter INCR/EXPIRE non-atomic (`rate_limit.py:117-126`): a crash between them leaves a TTL-less key → permanent lockout. Use `SET NX EX` + `INCR` or a Lua script.

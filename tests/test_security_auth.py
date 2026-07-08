@@ -15,6 +15,7 @@ import pytest
 
 from plagiarism_engine.security.auth import (
     AuthContext,
+    _api_key_matches,
     build_auth_dependency,
     parse_delimited,
     verify_jwt_token,
@@ -222,3 +223,53 @@ def test_verify_jwt_required_claims_overridable() -> None:
     )
     claims = verify_jwt_token(_jwt({"sub": "u"}), security)
     assert claims["sub"] == "u"
+
+
+# ---------------------------------------------------------------------------
+# SEC-4: API-key comparison is constant-time (hmac.compare_digest), with the
+# same keys accepted/rejected as before and the same 401 path on failure.
+# ---------------------------------------------------------------------------
+
+
+def test_sec4_configured_api_key_still_accepted() -> None:
+    """A configured key authenticates through the constant-time path (200)."""
+    client = _app(SecuritySettings(auth_enabled=True, api_keys="k1, k2"))
+    assert client.get("/protected", headers={"X-API-Key": "k1"}).status_code == 200
+    assert client.get("/protected", headers={"X-API-Key": "k2"}).status_code == 200
+
+
+def test_sec4_wrong_api_key_still_rejected() -> None:
+    """An unconfigured key hits the same generic 401 path."""
+    client = _app(SecuritySettings(auth_enabled=True, api_keys="k1"))
+    response = client.get("/protected", headers={"X-API-Key": "not-k1"})
+    assert response.status_code == 401
+    assert response.json() == {"detail": "Authentication required."}
+
+
+def test_sec4_empty_api_key_still_rejected() -> None:
+    """An empty presented key value is rejected, not matched."""
+    client = _app(SecuritySettings(auth_enabled=True, api_keys="k1"))
+    assert client.get("/protected", headers={"X-API-Key": ""}).status_code == 401
+
+
+def test_sec4_missing_api_key_still_rejected() -> None:
+    """A request with no key header is rejected."""
+    client = _app(SecuritySettings(auth_enabled=True, api_keys="k1"))
+    assert client.get("/protected").status_code == 401
+
+
+def test_sec4_api_key_matches_helper_accepts_only_configured_keys() -> None:
+    keys = frozenset({"k1", "k2"})
+    assert _api_key_matches("k1", keys) is True
+    assert _api_key_matches("k2", keys) is True
+    assert _api_key_matches("k3", keys) is False
+    assert _api_key_matches("", keys) is False
+
+
+def test_sec4_api_key_matches_non_ascii_rejects_without_raising() -> None:
+    """A non-ASCII presented value rejects cleanly (bytes compare, no TypeError)."""
+    assert _api_key_matches("ké1", frozenset({"k1"})) is False
+
+
+def test_sec4_api_key_matches_empty_keyset_never_matches() -> None:
+    assert _api_key_matches("anything", frozenset()) is False

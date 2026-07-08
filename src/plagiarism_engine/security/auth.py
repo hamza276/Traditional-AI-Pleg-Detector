@@ -14,6 +14,7 @@ header is attached so clients learn which scheme(s) to use.
 
 from __future__ import annotations
 
+import hmac
 from typing import Any, Awaitable, Callable, Final
 
 from fastapi import HTTPException, Request, status
@@ -63,6 +64,26 @@ def parse_delimited(raw: str) -> tuple[str, ...]:
 def _active_schemes(security: SecuritySettings) -> frozenset[str]:
     schemes = {scheme.casefold() for scheme in parse_delimited(security.auth_schemes)}
     return frozenset(schemes & {_API_KEY_SCHEME, _JWT_SCHEME})
+
+
+def _api_key_matches(presented: str, valid_keys: frozenset[str]) -> bool:
+    """Return whether ``presented`` equals any configured key, in constant time.
+
+    Uses :func:`hmac.compare_digest` for every per-key comparison so a match is
+    not distinguishable from a near-match by response timing (which plain ``==``
+    / set membership would leak, letting an attacker recover key material byte by
+    byte). Comparisons run over UTF-8 bytes so non-ASCII presented values reject
+    cleanly instead of raising. The loop deliberately does *not* short-circuit on
+    the first match, so the number of comparisons only depends on how many keys
+    are configured, not on which one matched.
+    """
+
+    presented_bytes = presented.encode("utf-8")
+    matched = False
+    for key in valid_keys:
+        if hmac.compare_digest(presented_bytes, key.encode("utf-8")):
+            matched = True
+    return matched
 
 
 def _load_pyjwt() -> Any | None:
@@ -156,10 +177,10 @@ def build_auth_dependency(
         if not resolved.auth_enabled:
             return AuthContext(scheme=None)
 
-        # API-key scheme: constant-time-ish membership over configured keys.
+        # API-key scheme: constant-time membership over configured keys.
         if _API_KEY_SCHEME in active and valid_api_keys:
             presented = request.headers.get(api_key_header)
-            if presented is not None and presented in valid_api_keys:
+            if presented is not None and _api_key_matches(presented, valid_api_keys):
                 return AuthContext(scheme=_API_KEY_SCHEME)
 
         # JWT scheme: Authorization: Bearer <token>.
