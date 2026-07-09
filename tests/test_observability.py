@@ -131,6 +131,79 @@ def test_configure_logging_text_format(capsys) -> None:
     configure_logging(ObservabilitySettings(log_format="json"), force=True)
 
 
+# --- SEC-6: force reconfigure must not stack duplicate handlers -------------
+
+_MANAGED_ATTR = "_plagengine_managed"
+
+
+def _managed_handlers() -> list[logging.Handler]:
+    return [h for h in logging.getLogger().handlers if getattr(h, _MANAGED_ATTR, False)]
+
+
+def test_configure_logging_text_mode_force_twice_installs_single_handler() -> None:
+    """SEC-6: two force reconfigures in text mode leave exactly one managed handler."""
+    root = logging.getLogger()
+    saved = list(root.handlers)
+    try:
+        root.handlers.clear()
+        text = ObservabilitySettings(log_level="INFO", log_format="text")
+        configure_logging(text, force=True)
+        configure_logging(text, force=True)
+        assert len(_managed_handlers()) == 1
+    finally:
+        root.handlers[:] = saved
+        configure_logging(ObservabilitySettings(log_format="json"), force=True)
+
+
+def test_configure_logging_text_mode_force_twice_does_not_double_emit(capsys) -> None:
+    """SEC-6: a single log line is emitted once, not once per stacked handler."""
+    root = logging.getLogger()
+    saved = list(root.handlers)
+    try:
+        root.handlers.clear()
+        text = ObservabilitySettings(log_level="INFO", log_format="text")
+        configure_logging(text, force=True)
+        configure_logging(text, force=True)
+        logging.getLogger("plagiarism_engine.test").info("sec6-once")
+        err = capsys.readouterr().err
+        assert err.count("sec6-once") == 1
+    finally:
+        root.handlers[:] = saved
+        configure_logging(ObservabilitySettings(log_format="json"), force=True)
+
+
+def test_configure_logging_json_mode_force_twice_installs_single_handler() -> None:
+    """SEC-6: idempotency also holds in JSON mode (the previously-covered path)."""
+    root = logging.getLogger()
+    saved = list(root.handlers)
+    try:
+        root.handlers.clear()
+        js = ObservabilitySettings(log_level="INFO", log_format="json")
+        configure_logging(js, force=True)
+        configure_logging(js, force=True)
+        assert len(_managed_handlers()) == 1
+    finally:
+        root.handlers[:] = saved
+        configure_logging(ObservabilitySettings(log_format="json"), force=True)
+
+
+def test_configure_logging_force_preserves_host_attached_handler() -> None:
+    """SEC-6: a handler a host app attached is never removed by a force reconfigure."""
+    root = logging.getLogger()
+    saved = list(root.handlers)
+    host_handler = logging.NullHandler()
+    try:
+        root.handlers.clear()
+        root.addHandler(host_handler)
+        configure_logging(ObservabilitySettings(log_format="text"), force=True)
+        configure_logging(ObservabilitySettings(log_format="json"), force=True)
+        assert host_handler in root.handlers
+        assert len(_managed_handlers()) == 1
+    finally:
+        root.handlers[:] = saved
+        configure_logging(ObservabilitySettings(log_format="json"), force=True)
+
+
 # ---------------------------------------------------------------------------
 # Metrics (prometheus_client is installed in the dev/test env)
 # ---------------------------------------------------------------------------

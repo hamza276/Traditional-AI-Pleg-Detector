@@ -33,6 +33,12 @@ __all__ = [
 _CORRELATION_ATTR: Final[str] = "correlation_id"
 _MISSING_CORRELATION: Final[str] = "-"
 
+# Marker attribute stamped on every handler ``configure_logging`` installs so a
+# ``force=True`` reconfigure can remove exactly the handlers this function added
+# previously -- in both text and JSON modes -- without touching unrelated
+# handlers a host application may have attached to the root logger.
+_MANAGED_HANDLER_ATTR: Final[str] = "_plagengine_managed"
+
 # Attributes present on every stdlib LogRecord; everything else a caller adds
 # via ``extra=`` is treated as a structured field and included in JSON output.
 _RESERVED_RECORD_ATTRS: Final[frozenset[str]] = frozenset(
@@ -108,6 +114,7 @@ def _coerce_jsonable(value: Any) -> Any:
 
 def _build_handler(observability: ObservabilitySettings) -> logging.Handler:
     handler = logging.StreamHandler()
+    setattr(handler, _MANAGED_HANDLER_ATTR, True)
     handler.addFilter(CorrelationIdFilter())
     if observability.log_format.strip().casefold() == "text":
         handler.setFormatter(
@@ -148,10 +155,12 @@ def configure_logging(
 
     root = logging.getLogger()
     if force:
+        # Remove only the handlers a previous configure_logging call installed
+        # (identified by the marker attribute), regardless of text/JSON
+        # formatter, so a force reconfigure leaves exactly one managed handler.
+        # Handlers a host application attached are left untouched.
         for existing in list(root.handlers):
-            if isinstance(existing, logging.StreamHandler) and isinstance(
-                existing.formatter, JsonLogFormatter
-            ):
+            if getattr(existing, _MANAGED_HANDLER_ATTR, False):
                 root.removeHandler(existing)
 
     root.addHandler(_build_handler(resolved))

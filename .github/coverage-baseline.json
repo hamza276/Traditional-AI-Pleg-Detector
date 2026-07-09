@@ -25,7 +25,7 @@
     "src/plagiarism_engine/observability/__init__.py": 100.0,
     "src/plagiarism_engine/observability/context.py": 100.0,
     "src/plagiarism_engine/observability/instrumentation.py": 100.0,
-    "src/plagiarism_engine/observability/logging_config.py": 86.0,
+    "src/plagiarism_engine/observability/logging_config.py": 87.5,
     "src/plagiarism_engine/observability/metrics.py": 84.0,
     "src/plagiarism_engine/observability/tracing.py": 46.0,
     "src/plagiarism_engine/orchestration/__init__.py": 100.0,
