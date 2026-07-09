@@ -195,3 +195,48 @@ def test_enforce_size_ignores_get_requests() -> None:
         web.enforce_total_request_size(_fake_request("GET", None), _call_next)
     )
     assert result == "get-ok"
+
+
+# ---------------------------------------------------------------------------
+# Correlation id on unhandled 500 responses [SEC-5]
+#
+# The 500 handler runs in Starlette's outer ServerErrorMiddleware, after the
+# observability middleware's bind_correlation_id context has unwound, so it
+# recovers the id from request.state (stashed while the context was active).
+# Traced deterministically here by calling the sync helpers in-thread.
+# ---------------------------------------------------------------------------
+
+
+def _state_request(correlation_id: str | None) -> SimpleNamespace:
+    state = SimpleNamespace()
+    if correlation_id is not None:
+        state.correlation_id = correlation_id
+    return SimpleNamespace(url=SimpleNamespace(path="/api/v1/scan"), state=state)
+
+
+def test_correlation_id_from_request_prefers_request_state() -> None:
+    request = _state_request("state-bound-id")
+    assert web._correlation_id_from_request(request) == "state-bound-id"
+
+
+def test_correlation_id_from_request_falls_back_to_context() -> None:
+    # No id stashed on state and no active context -> None (no header emitted).
+    assert web._correlation_id_from_request(_state_request(None)) is None
+    # With an active bound context and no state id, the context value is used.
+    with web.bind_correlation_id("ctx-fallback-id") as bound:
+        assert web._correlation_id_from_request(_state_request(None)) == bound
+
+
+def test_error_response_uses_explicit_correlation_id_without_active_context() -> None:
+    # Mirrors the 500 path: context already gone, id supplied explicitly.
+    response = web._error_response(
+        status_code=500, detail="Internal server error.", correlation_id="explicit-id"
+    )
+    assert response.headers.get(web._DEFAULT_CORRELATION_HEADER) == "explicit-id"
+
+
+def test_unhandled_exception_handler_echoes_state_correlation_id() -> None:
+    request = _state_request("handler-state-id")
+    response = asyncio.run(web.unhandled_exception_handler(request, RuntimeError("boom")))
+    assert response.status_code == 500
+    assert response.headers.get(web._DEFAULT_CORRELATION_HEADER) == "handler-state-id"

@@ -256,6 +256,12 @@ def _build_observability_middleware(
     async def _dispatch(request: Request, call_next: Callable[[Request], Any]) -> Response:
         incoming = request.headers.get(correlation_header)
         with bind_correlation_id(incoming) as correlation_id:
+            # Stash the bound id on the request's (shared) scope state so the
+            # unhandled-exception (500) handler can still echo the same
+            # X-Correlation-ID. That handler runs in Starlette's OUTER
+            # ServerErrorMiddleware, after this context has already unwound, so
+            # get_correlation_id() would otherwise be None exactly on failures.
+            request.state.correlation_id = correlation_id
             start = time.perf_counter()
             try:
                 response = await call_next(request)
@@ -361,7 +367,21 @@ async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONR
     return _error_response(
         status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
         detail="Internal server error.",
+        correlation_id=_correlation_id_from_request(request),
     )
+
+
+def _correlation_id_from_request(request: Request) -> str | None:
+    """Recover the request's bound correlation id after its context has exited.
+
+    On an unhandled 500 the observability middleware's ``bind_correlation_id``
+    block has already unwound by the time Starlette's outer ``ServerErrorMiddleware``
+    invokes this handler, so ``get_correlation_id()`` is ``None``. The middleware
+    stashes the resolved id on ``request.state`` (shared scope state) precisely so
+    it survives here, preserving the incoming-header-else-generated precedence.
+    """
+
+    return getattr(request.state, "correlation_id", None) or get_correlation_id()
 
 
 async def health() -> HealthResponse:
@@ -889,19 +909,23 @@ def _error_response(
     status_code: int,
     detail: str,
     headers: Mapping[str, str] | None = None,
+    correlation_id: str | None = None,
 ) -> JSONResponse:
     """Build a compact sanitised error response.
 
     Any headers attached to the originating ``HTTPException`` (e.g.
     ``WWW-Authenticate`` on a 401, ``Retry-After`` on a 429) are passed
-    through, and the active correlation id is echoed so error responses remain
-    traceable.
+    through, and the correlation id is echoed so error responses remain
+    traceable. Callers whose correlation context is still active (413/422/4xx
+    handlers) rely on the ``get_correlation_id()`` fallback; the 500 handler,
+    which runs after that context has unwound, passes ``correlation_id``
+    explicitly so the failure response carries the same id as success ones.
     """
 
     response_headers: dict[str, str] = dict(headers) if headers else {}
-    correlation_id = get_correlation_id()
-    if correlation_id is not None:
-        response_headers.setdefault(_DEFAULT_CORRELATION_HEADER, correlation_id)
+    resolved_correlation_id = correlation_id or get_correlation_id()
+    if resolved_correlation_id is not None:
+        response_headers.setdefault(_DEFAULT_CORRELATION_HEADER, resolved_correlation_id)
     return JSONResponse(
         status_code=status_code,
         content={"detail": detail},

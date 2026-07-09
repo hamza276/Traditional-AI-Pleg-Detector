@@ -179,6 +179,91 @@ def test_leak_safety_holds_with_new_stack(monkeypatch, caplog) -> None:
 
 
 # ---------------------------------------------------------------------------
+# Regression (SEC-5): unhandled 500 responses keep the correlation id and stay
+# leak-safe. Before the fix the bind_correlation_id context unwound before the
+# outer ServerErrorMiddleware built the 500, dropping X-Correlation-ID exactly
+# when tracing matters most.
+# ---------------------------------------------------------------------------
+
+
+def _install_broken_runner(monkeypatch, secret: str) -> None:
+    def broken_runner(**_kwargs: object) -> object:
+        raise RuntimeError(f"pipeline failed while processing {secret}")
+
+    monkeypatch.setattr(web, "_run_real_pipeline", broken_runner)
+
+
+def test_unhandled_500_generates_correlation_header(monkeypatch) -> None:
+    _install_broken_runner(monkeypatch, "secret body for generated-id 500")
+    client = TestClient(web.app, raise_server_exceptions=False)
+
+    response = client.post(
+        "/api/v1/scan",
+        json={"suspicious_text": "secret body for generated-id 500", "source_texts": ["s"]},
+    )
+    assert response.status_code == 500
+    # No incoming id supplied -> a fresh 32-char id is generated and still echoed.
+    generated = response.headers.get("X-Correlation-ID")
+    assert generated is not None and len(generated) == 32
+
+
+def test_unhandled_500_echoes_incoming_correlation_header(monkeypatch) -> None:
+    _install_broken_runner(monkeypatch, "secret body for echoed-id 500")
+    client = TestClient(web.app, raise_server_exceptions=False)
+
+    supplied = "caller-id-through-the-500-path"
+    response = client.post(
+        "/api/v1/scan",
+        json={"suspicious_text": "secret body for echoed-id 500", "source_texts": ["s"]},
+        headers={"X-Correlation-ID": supplied},
+    )
+    assert response.status_code == 500
+    # Precedence preserved: the incoming id wins over any generated one.
+    assert response.headers.get("X-Correlation-ID") == supplied
+
+
+def test_unhandled_500_stays_leak_safe_with_correlation_header(monkeypatch, caplog) -> None:
+    secret = "secret suspicious text that must never leak on a 500"
+    _install_broken_runner(monkeypatch, secret)
+    client = TestClient(web.app, raise_server_exceptions=False)
+
+    supplied = "trace-500-leak-safe"
+    response = client.post(
+        "/api/v1/scan",
+        json={"suspicious_text": secret, "source_texts": ["source text"]},
+        headers={"X-Correlation-ID": supplied},
+    )
+    assert response.status_code == 500
+    # Traceable...
+    assert response.headers.get("X-Correlation-ID") == supplied
+    # ...without weakening obfuscation: generic body, no input text, no stack trace.
+    assert response.json() == {"detail": "Internal server error."}
+    assert secret not in response.text
+    assert "Traceback" not in response.text
+    assert "RuntimeError" not in response.text
+
+
+def test_success_response_still_carries_correlation_header() -> None:
+    # Success path is unchanged: generated when absent, echoed when supplied.
+    client = TestClient(web.app)
+    response = client.post(
+        "/api/v1/scan", json={"suspicious_text": _COPY, "source_texts": [_COPY]}
+    )
+    assert response.status_code == 200
+    generated = response.headers.get("X-Correlation-ID")
+    assert generated is not None and len(generated) == 32
+
+    supplied = "success-path-correlation-id"
+    echoed = client.post(
+        "/api/v1/scan",
+        json={"suspicious_text": _COPY, "source_texts": [_COPY]},
+        headers={"X-Correlation-ID": supplied},
+    )
+    assert echoed.status_code == 200
+    assert echoed.headers.get("X-Correlation-ID") == supplied
+
+
+# ---------------------------------------------------------------------------
 # One end-to-end auth + rate-limit path on the real /scan route
 # ---------------------------------------------------------------------------
 
