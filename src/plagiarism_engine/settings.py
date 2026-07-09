@@ -21,7 +21,7 @@ into the target constructor, rather than mutating the shared
 
 from __future__ import annotations
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -96,6 +96,25 @@ class Stage2Settings(BaseModel):
     # VerificationComposer
     max_candidates_per_pair: int = 1_000
     max_window_pairs_per_pair: int = 256
+
+    @model_validator(mode="after")
+    def _validate_window_caps(self) -> "Stage2Settings":
+        # A stitched window may contain up to ``stitcher_max_window_tokens``
+        # tokens, but RKR-GST rejects any window whose token count exceeds
+        # ``max_sequence_tokens``. Keeping the stitcher cap within the sequence
+        # cap guarantees every window the stitcher can emit is verifiable, so an
+        # invalid relationship is caught here at settings-load time rather than
+        # surfacing as an uncaught error mid-verification. The defaults are
+        # equal, which is valid.
+        if self.stitcher_max_window_tokens > self.max_sequence_tokens:
+            raise ValueError(
+                "stitcher_max_window_tokens "
+                f"({self.stitcher_max_window_tokens}) must not exceed "
+                f"max_sequence_tokens ({self.max_sequence_tokens}); a stitched "
+                "window larger than the RKR-GST sequence cap could never be "
+                "verified."
+            )
+        return self
 
 
 class Stage3Settings(BaseModel):

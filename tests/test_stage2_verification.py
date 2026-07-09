@@ -114,6 +114,45 @@ def test_verification_composer_smoke_builds_feature_vector(
     assert results[0].features.max_stage1_similarity == 0.9
 
 
+def test_verification_composer_skips_oversized_window_without_crashing(
+    sample_document_ids: tuple[str, str],
+) -> None:
+    # Regression for S1-2: when a stitched window exceeds the engine's
+    # max_sequence_tokens (as happens under a misconfigured
+    # stitcher_max_window_tokens > max_sequence_tokens that bypasses the
+    # settings validator via explicit constructor args), the composer must
+    # degrade gracefully -- the pair still verifies, emitting a warning and no
+    # tiles -- instead of aborting the pair with a raw ValueError.
+    suspicious_id, source_id = sample_document_ids
+    tokens = ("alpha", "beta", "gamma", "delta", "epsilon", "zeta")
+    suspicious_chunk = _text_chunk(suspicious_id, 0, 0, tokens)
+    source_chunk = _text_chunk(source_id, 0, 0, tokens)
+    provider = _ChunkProvider((suspicious_chunk, source_chunk))
+    composer = VerificationComposer(
+        chunk_provider=provider,
+        rkr_gst_engine=RKRGSTEngine(
+            min_match_len=3, max_window_tokens=6, max_sequence_tokens=3
+        ),
+    )
+
+    results = composer.verify(
+        (
+            Stage1Candidate(
+                suspicious_document_id=suspicious_id,
+                suspicious_chunk_id=suspicious_chunk.chunk_id,
+                source_document_id=source_id,
+                source_chunk_id=source_chunk.chunk_id,
+                estimated_similarity=0.9,
+                matched_bands=4,
+            ),
+        )
+    )
+
+    assert len(results) == 1
+    assert results[0].features.exact_tile_count == 0
+    assert any("oversized window" in warning for warning in results[0].warnings)
+
+
 def _text_chunk(
     document_id: str,
     chunk_index: int,

@@ -11,7 +11,14 @@ actually runs, and assert the effective value equals the settings default.
 
 from __future__ import annotations
 
-from plagiarism_engine.settings import PlagEngineSettings, default_settings
+import pytest
+from pydantic import ValidationError
+
+from plagiarism_engine.settings import (
+    PlagEngineSettings,
+    Stage2Settings,
+    default_settings,
+)
 from plagiarism_engine.stage1_ingestion_retrieval.tokenizer_chunker import TextChunk
 from plagiarism_engine.stage2_candidate_verification.chunk_stitcher import (
     BoundaryAwareChunkStitcher,
@@ -29,6 +36,23 @@ from plagiarism_engine.stage2_candidate_verification.rkr_gst import RKRGSTEngine
 class _EmptyChunkProvider:
     def get_chunk(self, document_id: str, chunk_id: str) -> TextChunk | None:
         return None
+
+
+def test_stage2_settings_rejects_stitcher_window_over_sequence_cap() -> None:
+    # Regression for S1-2: a stitcher cap larger than the RKR-GST sequence cap
+    # could emit a window that verification would reject, so the invalid
+    # relationship is caught at settings-load time with a clear typed error.
+    with pytest.raises(ValidationError):
+        Stage2Settings(stitcher_max_window_tokens=100, max_sequence_tokens=50)
+
+
+def test_stage2_settings_allows_window_within_sequence_cap() -> None:
+    # Equal caps are valid (the shipped defaults are 50_000 == 50_000).
+    settings = Stage2Settings(stitcher_max_window_tokens=50, max_sequence_tokens=50)
+    assert settings.stitcher_max_window_tokens == 50
+    assert settings.max_sequence_tokens == 50
+    assert default_settings.stage2.stitcher_max_window_tokens == 50_000
+    assert default_settings.stage2.max_sequence_tokens == 50_000
 
 
 def test_chunk_stitcher_falls_back_to_settings_defaults() -> None:

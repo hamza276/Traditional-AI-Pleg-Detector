@@ -193,10 +193,23 @@ class VerificationComposer:
                             "remaining window pairs skipped."
                         )
                         break
-                    result = self._engine.find_tiles(
-                        suspicious_window=suspicious_window,
-                        source_window=source_window,
-                    )
+                    try:
+                        result = self._engine.find_tiles(
+                            suspicious_window=suspicious_window,
+                            source_window=source_window,
+                        )
+                    except ValueError as exc:
+                        # Safety net for an oversized stitched window (e.g. a
+                        # misconfigured stitcher_max_window_tokens larger than
+                        # the engine's max_sequence_tokens). Skip this window
+                        # pair with a warning instead of aborting the whole
+                        # document pair. Valid configs never reach here because
+                        # Stage2Settings validates the cap relationship.
+                        warnings.append(
+                            "skipped oversized window pair for document pair "
+                            f"{suspicious_document_id!r}->{source_document_id!r}: {exc}"
+                        )
+                        continue
                     raw_tiles.extend(result.tiles)
                     diagnostics.append(result.diagnostics)
                     warnings.extend(result.diagnostics.warnings)
