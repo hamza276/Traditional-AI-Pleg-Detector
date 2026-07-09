@@ -89,11 +89,16 @@ class InMemoryRateLimiter:
 
 
 class RedisRateLimiter:
-    """Shared fixed-window limiter backed by Redis INCR/EXPIRE.
+    """Shared fixed-window limiter backed by Redis.
 
-    The first request in a window sets the counter to 1 and arms a TTL equal to
-    the window; subsequent requests INCR it. Once the count exceeds the limit the
-    request is rejected until the key expires. Works across processes/workers.
+    The first request in a window creates the counter and arms a TTL equal to
+    the window in a single ``SET .. NX EX`` command, then INCRs it; subsequent
+    requests only INCR the existing key. Arming the TTL as part of key
+    *creation* means the counter can never be left without an expiry -- even if
+    the process dies between the two commands -- so a stuck, never-expiring key
+    can never permanently lock a client out. Once the count exceeds the limit
+    the request is rejected until the key expires. Works across
+    processes/workers.
     """
 
     def __init__(
@@ -120,9 +125,14 @@ class RedisRateLimiter:
 
     def check(self, key: str) -> RateLimitDecision:
         redis_key = f"{self._prefix}:{key}"
+        # Arm the window TTL atomically with key *creation*: ``SET .. NX EX``
+        # only writes (and sets the expiry) when the key does not yet exist, so
+        # the counter is created and given its TTL by one command and can never
+        # be left TTL-less -- even if this process dies before the INCR below.
+        # A pre-existing key is untouched (NX no-op), preserving its running
+        # window; INCR then registers this request.
+        self._client.set(redis_key, 0, nx=True, ex=self._window_seconds)
         count = int(self._client.incr(redis_key))
-        if count == 1:
-            self._client.expire(redis_key, self._window_seconds)
         if count > self._max_requests:
             ttl = self._client.ttl(redis_key)
             retry_after = ttl if isinstance(ttl, int) and ttl > 0 else self._window_seconds
