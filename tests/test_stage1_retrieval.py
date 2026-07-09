@@ -197,3 +197,114 @@ def test_query_bounded_cost_on_a_large_hot_bucket() -> None:
     assert len(results) <= max_candidates
     assert len(results) > 0
     assert elapsed < 5.0, f"hot-bucket query took too long: {elapsed:.2f}s"
+
+
+def test_query_self_chunk_does_not_steal_a_hot_bucket_slot() -> None:
+    """S1-1: with include_self=False the self-chunk is excluded *before* the cap.
+
+    The self-chunk collides in every band, so it ranks at the top of the
+    count-ordered candidates. If it is filtered out only inside the scoring
+    loop (after the cap), it consumes one of the capped slots and the query
+    yields one fewer genuine candidate than ``max_candidates_per_query``
+    intends. Excluding it first makes the cap budget genuine matches.
+    """
+
+    cap = 3
+    retriever = MinHashLSHRetriever(
+        storage_backend=InMemoryStorageBackend(),
+        num_perm=16,
+        num_bands=4,
+        threshold=0.0,
+        max_candidates_per_query=cap,
+    )
+    boilerplate_tokens = ("the", "and", "of", "a")
+
+    # The query chunk is itself indexed, so it appears in its own hot bucket
+    # and sorts first on the (‑count, chunk_id) tie-break used by the cap.
+    query_signature = retriever.build_signature(
+        document_id="query-doc",
+        chunk_id="query-doc:chunk:00000000",
+        tokens_or_kgrams=boilerplate_tokens,
+    )
+    retriever.index_chunk(query_signature)
+
+    # Enough genuine source chunks to fill the cap several times over.
+    for index in range(10):
+        signature = retriever.build_signature(
+            document_id="source-doc",
+            chunk_id=f"source-doc:chunk:{index:08d}",
+            tokens_or_kgrams=boilerplate_tokens,
+        )
+        retriever.index_chunk(signature)
+
+    results = retriever.query(query_signature, include_self=False)
+
+    # A full `cap` genuine matches, and the self-chunk is not among them: the
+    # off-by-one is closed (pre-fix this returned only `cap - 1` results).
+    assert len(results) == cap
+    assert all(r.chunk_id != "query-doc:chunk:00000000" for r in results)
+    assert all(r.document_id == "source-doc" for r in results)
+
+
+def test_query_include_self_true_behavior_unchanged() -> None:
+    """include_self=True still returns the self-chunk; False still excludes it."""
+
+    retriever = MinHashLSHRetriever(
+        storage_backend=InMemoryStorageBackend(),
+        num_perm=32,
+        num_bands=8,
+        threshold=0.5,
+    )
+    signature = retriever.build_signature(
+        document_id="doc",
+        chunk_id="doc:chunk:00000000",
+        tokens_or_kgrams=("alpha", "beta", "gamma", "delta"),
+    )
+    retriever.index_chunk(signature)
+
+    with_self = retriever.query(signature, include_self=True)
+    without_self = retriever.query(signature, include_self=False)
+
+    assert [r.chunk_id for r in with_self] == ["doc:chunk:00000000"]
+    assert without_self == []
+
+
+def test_query_hot_bucket_cap_bounds_genuine_candidates_with_self_present() -> None:
+    """The hot-bucket cap still bounds work even with the self-chunk present.
+
+    Excluding the self-chunk before the cap must not weaken the safety cap:
+    at most ``max_candidates_per_query`` genuine signatures are loaded and
+    scored, and no more than the cap are returned.
+    """
+
+    cap = 5
+    storage = _LoadCountingStorageBackend()
+    retriever = MinHashLSHRetriever(
+        storage_backend=storage,
+        num_perm=16,
+        num_bands=4,
+        threshold=0.0,
+        max_candidates_per_query=cap,
+    )
+    boilerplate_tokens = ("the", "and", "of", "a", "to")
+
+    query_signature = retriever.build_signature(
+        document_id="query-doc",
+        chunk_id="query-doc:chunk:00000000",
+        tokens_or_kgrams=boilerplate_tokens,
+    )
+    retriever.index_chunk(query_signature)
+    for index in range(1_000):
+        signature = retriever.build_signature(
+            document_id="source-doc",
+            chunk_id=f"source-doc:chunk:{index:08d}",
+            tokens_or_kgrams=boilerplate_tokens,
+        )
+        retriever.index_chunk(signature)
+
+    storage.load_signature_calls = 0
+    results = retriever.query(query_signature, include_self=False)
+
+    assert storage.load_signature_calls <= cap
+    assert len(results) == cap
+    assert all(r.chunk_id != "query-doc:chunk:00000000" for r in results)

@@ -37,7 +37,7 @@
     "src/plagiarism_engine/security/rate_limit.py": 95.6,
     "src/plagiarism_engine/settings.py": 100.0,
     "src/plagiarism_engine/stage1_ingestion_retrieval/__init__.py": 100.0,
-    "src/plagiarism_engine/stage1_ingestion_retrieval/minhash_lsh_retriever.py": 82.61,
+    "src/plagiarism_engine/stage1_ingestion_retrieval/minhash_lsh_retriever.py": 83.09,
     "src/plagiarism_engine/stage1_ingestion_retrieval/redis_storage_backend.py": 88.14,
     "src/plagiarism_engine/stage1_ingestion_retrieval/text_ingestor.py": 84.72,
     "src/plagiarism_engine/stage1_ingestion_retrieval/tokenizer_chunker.py": 82.44,
@@ -82,5 +82,5 @@
     "src/plagiarism_engine/stage6_ml_fusion/verdict_generator.py": 66.07,
     "src/plagiarism_engine/web.py": 88.89
   },
-  "total_percent_covered": 82.21
+  "total_percent_covered": 82.27
 }

@@ -587,6 +587,14 @@ class MinHashLSHRetriever:
         for bucket_key in self.bucket_keys_for_signature(signature):
             matched_counts.update(self._storage.get_bucket_members(bucket_key))
 
+        if not include_self:
+            # Exclude the self-chunk *before* the hot-bucket cap below. The
+            # self-chunk collides in every band, so it ranks at the top of the
+            # count-ordered candidates; capping first and then dropping it in
+            # the scoring loop would spend one capped slot on it and yield one
+            # fewer genuine candidate than the cap intends (off-by-one).
+            matched_counts.pop(signature.chunk_id, None)
+
         scoring_candidates: Iterable[tuple[str, int]] = matched_counts.items()
         if len(matched_counts) > self._max_candidates_per_query:
             # Guard the scoring loop itself (not just the final `limit`
@@ -600,9 +608,6 @@ class MinHashLSHRetriever:
 
         candidates: list[LSHChunkCandidate] = []
         for candidate_chunk_id, matched_bands in scoring_candidates:
-            if not include_self and candidate_chunk_id == signature.chunk_id:
-                continue
-
             candidate_signature = self._storage.load_signature(candidate_chunk_id)
             if candidate_signature is None:
                 continue
