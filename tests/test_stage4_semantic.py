@@ -141,3 +141,116 @@ def test_semantic_search_orchestrator_smoke_result_features(
     assert result.features.source_segment_count == 2
     assert result.features.calibrated_match_count >= 1
     assert result.features.semantic_coverage > 0.0
+
+
+# --- S4-2: split-frame token_count + consistent aggregation units -----------
+
+
+def test_split_text_frame_records_real_token_count_not_one() -> None:
+    """A char-split frame records its real (whitespace) token count, not 1."""
+    engine = VectorEmbeddingEngine(
+        embedding_dim=16,
+        use_cache=False,
+        max_total_chars_per_batch=11,
+    )
+
+    # 22-char text splits into two 11-char frames, each holding two tokens.
+    frames = engine._split_text_request(0, "alpha beta gamma delta")
+
+    assert len(frames) == 2
+    for frame in frames:
+        # Real token count (2), not the old hardcoded ``min(1, len) == 1``.
+        assert frame.token_count == 2
+        # Weight is in token units and matches the token count, mirroring
+        # ``_split_token_request`` (previously it was ``len(frame_text)`` chars).
+        assert frame.weight == 2.0
+        assert frame.weight != float(frame.char_count)
+
+
+def test_split_frames_carry_consistent_token_unit_weights() -> None:
+    """Oversized-token char frames share the token-unit weighting of siblings.
+
+    A request whose tokens are all normal except one multi-thousand-char token
+    forces ``_split_token_request`` to delegate that token to the char
+    splitter. Before the fix those char frames carried char-scale weights
+    (thousands) that swamped the single-digit token-frame weights. After the
+    fix every frame weight is in token units.
+    """
+    giant_token = "x" * 4000
+    request = EmbeddingRequest(
+        segment_id="seg-mixed",
+        text=f"alpha beta {giant_token}",
+        tokens=("alpha", "beta", giant_token),
+        language_code="en",
+    )
+    engine = VectorEmbeddingEngine(
+        embedding_dim=16,
+        use_cache=False,
+        max_total_chars_per_batch=1000,
+        max_batch_tokens=8,
+    )
+
+    payloads = engine._split_request(0, request)
+
+    # The giant token must have been char-split into multiple frames.
+    assert len(payloads) > 1
+    # No frame carries a char-scale weight; every weight stays in token units.
+    for payload in payloads:
+        assert payload.weight == float(max(payload.token_count, 1))
+        assert payload.weight <= float(engine._max_batch_tokens)
+
+
+def test_aggregate_frames_weights_by_the_single_unit() -> None:
+    """``_aggregate_frames`` combines frames by their (token-unit) weights."""
+    engine = VectorEmbeddingEngine(
+        embedding_dim=2,
+        use_cache=False,
+        normalize_vectors=False,
+    )
+    frame_a = (np.asarray([1.0, 0.0], dtype=np.float32), 1.0)
+    frame_b = (np.asarray([0.0, 1.0], dtype=np.float32), 3.0)
+
+    aggregated = engine._aggregate_frames((frame_a, frame_b))
+
+    # (1*[1,0] + 3*[0,1]) / (1 + 3) == [0.25, 0.75]
+    np.testing.assert_allclose(aggregated, np.asarray([0.25, 0.75], dtype=np.float32))
+
+
+def test_single_frame_aggregation_is_weight_independent() -> None:
+    """Normal single-frame requests are unaffected by the weight-unit change.
+
+    A one-frame weighted average returns that frame's vector regardless of the
+    weight value, which is why normal-input embeddings do not change.
+    """
+    engine = VectorEmbeddingEngine(
+        embedding_dim=3,
+        use_cache=False,
+        normalize_vectors=False,
+    )
+    vector = np.asarray([1.0, 2.0, 3.0], dtype=np.float32)
+
+    low_weight = engine._aggregate_frames(((vector, 1.0),))
+    high_weight = engine._aggregate_frames(((vector, 999.0),))
+
+    np.testing.assert_allclose(low_weight, vector)
+    np.testing.assert_allclose(low_weight, high_weight)
+
+
+def test_normal_input_embedding_is_single_frame_and_deterministic() -> None:
+    """A typical request stays a single frame, so its embedding is unchanged."""
+    request = EmbeddingRequest(
+        segment_id="seg-normal",
+        text="alpha beta gamma delta",
+        tokens=("alpha", "beta", "gamma", "delta"),
+        language_code="en",
+    )
+    engine = VectorEmbeddingEngine(embedding_dim=16, use_cache=False)
+
+    first = engine.embed((request,))
+    second = engine.embed((request,))
+
+    # One frame -> aggregation is weight-independent -> output unchanged.
+    assert first.embeddings[0].payload_count == 1
+    np.testing.assert_allclose(
+        first.embeddings[0].vector, second.embeddings[0].vector
+    )

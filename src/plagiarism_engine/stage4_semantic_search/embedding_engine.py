@@ -492,14 +492,23 @@ class VectorEmbeddingEngine:
         while cursor < len(text):
             end = min(cursor + self._max_total_chars_per_batch, len(text))
             frame_text = text[cursor:end]
+            # Record the frame's real (whitespace) token count and weight by it,
+            # matching ``_split_token_request`` so every frame feeding
+            # ``_aggregate_frames`` carries a token-unit weight. Weighting by
+            # ``len(frame_text)`` (char units) here mixed units whenever this
+            # char-splitter is invoked for an oversized token inside an
+            # otherwise token-weighted request, letting a giant frame swamp its
+            # siblings. Normal inputs yield a single frame, whose weighted
+            # average is unit-independent, so their embeddings are unchanged.
+            token_count = len(frame_text.split())
             payloads.append(
                 EmbeddingPayload(
                     request_index=request_index,
                     frame_index=len(payloads),
                     text=frame_text,
-                    token_count=min(1, len(frame_text)),
+                    token_count=token_count,
                     char_count=len(frame_text),
-                    weight=float(len(frame_text)),
+                    weight=float(max(token_count, 1)),
                 )
             )
             cursor = end

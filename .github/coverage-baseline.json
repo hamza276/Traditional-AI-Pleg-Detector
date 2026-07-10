@@ -57,7 +57,7 @@
     "src/plagiarism_engine/stage4_semantic_search/ann_index.py": 87.6,
     "src/plagiarism_engine/stage4_semantic_search/calibration.py": 79.86,
     "src/plagiarism_engine/stage4_semantic_search/embedding_cache.py": 91.49,
-    "src/plagiarism_engine/stage4_semantic_search/embedding_engine.py": 80.65,
+    "src/plagiarism_engine/stage4_semantic_search/embedding_engine.py": 85.0,
     "src/plagiarism_engine/stage4_semantic_search/local_vector_index.py": 83.87,
     "src/plagiarism_engine/stage4_semantic_search/orchestrator.py": 84.3,
     "src/plagiarism_engine/stage4_semantic_search/redis_embedding_cache.py": 90.53,
