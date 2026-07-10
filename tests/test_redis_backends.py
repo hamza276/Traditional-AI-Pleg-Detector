@@ -171,6 +171,49 @@ def test_redis_storage_backend_metadata_round_trip_preserves_types() -> None:
     assert backend.load_chunk_metadata("chunk-1") is None
 
 
+@pytest.mark.parametrize(
+    "bad_value",
+    [float("nan"), float("inf"), float("-inf")],
+    ids=["nan", "inf", "-inf"],
+)
+def test_redis_storage_backend_rejects_non_finite_float_metadata(bad_value: float) -> None:
+    """Redis backend rejects NaN/+-inf metadata floats, mirroring in-memory (S1-3)."""
+
+    backend = RedisStorageBackend(client=fakeredis.FakeRedis())
+    with pytest.raises(ValueError, match="metadata float values must be finite"):
+        backend.save_chunk_metadata("chunk-1", {"score": bad_value})
+    # Nothing was persisted for the rejected write.
+    assert backend.load_chunk_metadata("chunk-1") is None
+
+
+def test_redis_storage_backend_accepts_finite_float_metadata_unchanged() -> None:
+    """Valid finite-float metadata is still accepted and round-trips unchanged."""
+
+    backend = RedisStorageBackend(client=fakeredis.FakeRedis())
+    metadata = {"low": -1.5, "zero": 0.0, "high": 12345.678}
+    backend.save_chunk_metadata("chunk-1", metadata)
+    assert backend.load_chunk_metadata("chunk-1") == metadata
+
+
+@pytest.mark.parametrize(
+    "bad_value",
+    [float("nan"), float("inf"), float("-inf")],
+    ids=["nan", "inf", "-inf"],
+)
+def test_backends_agree_on_non_finite_float_metadata_rejection(bad_value: float) -> None:
+    """Both backends reject the same non-finite float identically (parity, S1-3)."""
+
+    redis_backend = RedisStorageBackend(client=fakeredis.FakeRedis())
+    memory_backend = InMemoryStorageBackend()
+
+    with pytest.raises(ValueError) as redis_exc:
+        redis_backend.save_chunk_metadata("chunk-1", {"score": bad_value})
+    with pytest.raises(ValueError) as memory_exc:
+        memory_backend.save_chunk_metadata("chunk-1", {"score": bad_value})
+
+    assert str(redis_exc.value) == str(memory_exc.value)
+
+
 def test_redis_storage_backend_namespaces_keys_with_prefix() -> None:
     client = fakeredis.FakeRedis()
     settings = StorageSettings(redis_key_prefix="myapp")

@@ -19,6 +19,7 @@ lookups, which stay native Redis sets).
 from __future__ import annotations
 
 import json
+import math
 from typing import Mapping, Sequence
 
 from plagiarism_engine.settings import StorageSettings, default_settings
@@ -247,6 +248,8 @@ class RedisStorageBackend:
                 raise TypeError(
                     "metadata values must be strings, integers, floats, or booleans."
                 )
+            if isinstance(value, float) and not math.isfinite(value):
+                raise ValueError("metadata float values must be finite.")
 
 
 def _decode_str(value: bytes | str) -> str:

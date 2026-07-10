@@ -38,7 +38,7 @@
     "src/plagiarism_engine/settings.py": 100.0,
     "src/plagiarism_engine/stage1_ingestion_retrieval/__init__.py": 100.0,
     "src/plagiarism_engine/stage1_ingestion_retrieval/minhash_lsh_retriever.py": 83.09,
-    "src/plagiarism_engine/stage1_ingestion_retrieval/redis_storage_backend.py": 88.14,
+    "src/plagiarism_engine/stage1_ingestion_retrieval/redis_storage_backend.py": 88.43,
     "src/plagiarism_engine/stage1_ingestion_retrieval/text_ingestor.py": 84.72,
     "src/plagiarism_engine/stage1_ingestion_retrieval/tokenizer_chunker.py": 82.44,
     "src/plagiarism_engine/stage1_ingestion_retrieval/winnowing_fingerprinter.py": 71.65,
