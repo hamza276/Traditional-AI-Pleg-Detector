@@ -283,6 +283,98 @@ def test_redis_embedding_cache_rejects_non_positive_ttl() -> None:
 
 
 # ---------------------------------------------------------------------------
+# S4-3: stale LRU zset members are pruned for expired value keys
+# ---------------------------------------------------------------------------
+
+_VALUE_PREFIX = "plagiarism_engine:embedding_cache:value:"
+_LRU_KEY = "plagiarism_engine:embedding_cache:lru"
+
+
+def test_redis_embedding_cache_prunes_lru_member_on_expired_get() -> None:
+    """Accessing an entry whose value key expired drops its stale LRU member."""
+
+    client = fakeredis.FakeRedis()
+    cache = RedisEmbeddingCacheBackend(client=client, max_size=10, ttl_seconds=None)
+    cache.set_many({"a": _vector(1.0), "b": _vector(2.0)})
+
+    # Simulate TTL expiry of "a": the value key vanishes but its LRU member,
+    # which was added on write, is not touched by Redis expiry.
+    client.delete(_VALUE_PREFIX + "a")
+    assert b"a" in client.zrange(_LRU_KEY, 0, -1)  # ghost present before access
+
+    found = cache.get_many(["a", "b"])
+    assert set(found) == {"b"}
+
+    members = client.zrange(_LRU_KEY, 0, -1)
+    assert b"a" not in members  # stale member pruned via the access path
+    assert b"b" in members
+
+
+def test_redis_embedding_cache_zset_reflects_live_entries_after_expiry() -> None:
+    """After expiry+access, the LRU zset counts only live entries, not ghosts."""
+
+    client = fakeredis.FakeRedis()
+    cache = RedisEmbeddingCacheBackend(client=client, max_size=10, ttl_seconds=None)
+    cache.set_many({"a": _vector(1.0), "b": _vector(2.0), "c": _vector(3.0)})
+    assert client.zcard(_LRU_KEY) == 3
+
+    client.delete(_VALUE_PREFIX + "a")
+    client.delete(_VALUE_PREFIX + "b")
+
+    found = cache.get_many(["a", "b", "c"])
+    assert set(found) == {"c"}
+    assert client.zcard(_LRU_KEY) == 1  # ghosts no longer counted
+    assert client.zrange(_LRU_KEY, 0, -1) == [b"c"]
+
+
+def test_redis_embedding_cache_eviction_ignores_ghosts_and_keeps_live_entry() -> None:
+    """Eviction operates on live entries; ghosts don't force out a live entry."""
+
+    client = fakeredis.FakeRedis()
+    cache = RedisEmbeddingCacheBackend(client=client, max_size=3, ttl_seconds=None)
+    cache.set_many({"k1": _vector(1.0)})
+    cache.set_many({"k2": _vector(2.0)})
+    cache.set_many({"k3": _vector(3.0)})
+
+    # Expire the two *newer* entries; their (newer) LRU members linger as
+    # ghosts while k1 remains the oldest -- and now only -- live entry.
+    client.delete(_VALUE_PREFIX + "k2")
+    client.delete(_VALUE_PREFIX + "k3")
+
+    # A new write triggers the eviction path. With ghosts counted (the bug),
+    # zcard=4 > max_size=3 would overstate overflow and evict oldest member k1
+    # (a live entry). Pruning the ghosts first leaves only k1,k4 -> no eviction.
+    cache.set_many({"k4": _vector(4.0)})
+
+    found = cache.get_many(["k1", "k4"])
+    assert set(found) == {"k1", "k4"}  # k1 not prematurely evicted
+
+    members = set(client.zrange(_LRU_KEY, 0, -1))
+    assert b"k2" not in members and b"k3" not in members  # ghosts pruned
+    assert members == {b"k1", b"k4"}
+
+
+def test_redis_embedding_cache_eviction_evicts_oldest_live_when_truly_over_capacity() -> None:
+    """After pruning a ghost, a genuine overflow still evicts the LRU live entry."""
+
+    client = fakeredis.FakeRedis()
+    cache = RedisEmbeddingCacheBackend(client=client, max_size=2, ttl_seconds=None)
+    cache.set_many({"k1": _vector(1.0)})  # oldest live entry
+
+    # A ghost member with no backing value key, then two fresh entries added in
+    # one write so the live count (3) exceeds max_size (2) even after the ghost
+    # is pruned -- exercising the live[:overflow] slice after ghost removal.
+    client.zadd(_LRU_KEY, {"ghost": 0})
+    cache.set_many({"a": _vector(2.0), "b": _vector(3.0)})
+
+    found = cache.get_many(["ghost", "k1", "a", "b"])
+    # ghost pruned; genuine overflow evicts the oldest live entry (k1).
+    assert set(found) == {"a", "b"}
+    members = set(client.zrange(_LRU_KEY, 0, -1))
+    assert members == {b"a", b"b"}
+
+
+# ---------------------------------------------------------------------------
 # Behavior parity: in-memory vs. fake-Redis embedding cache
 # ---------------------------------------------------------------------------
 

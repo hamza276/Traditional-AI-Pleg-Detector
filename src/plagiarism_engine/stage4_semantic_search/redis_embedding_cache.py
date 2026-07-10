@@ -127,6 +127,7 @@ class RedisEmbeddingCacheBackend:
             raise TypeError("keys must be a sequence of strings.")
         found: dict[str, Float32Vector] = {}
         touched: list[str] = []
+        missing: list[str] = []
         seen: set[str] = set()
         for key in keys:
             self._validate_key(key)
@@ -135,9 +136,16 @@ class RedisEmbeddingCacheBackend:
             seen.add(key)
             raw = self._client.get(self._value_prefix + key)
             if raw is None:
+                # The value key is absent (never cached, or expired via TTL).
+                # Prune any stale LRU member so an expired key does not linger
+                # in the sorted set and inflate the eviction budget with a
+                # ghost (zrem on a non-member is a harmless no-op).
+                missing.append(key)
                 continue
             found[key] = np.frombuffer(raw, dtype=np.float32).copy()
             touched.append(key)
+        if missing:
+            self._prune_lru_members(missing)
         if touched:
             self._touch(touched)
         return found
@@ -172,16 +180,41 @@ class RedisEmbeddingCacheBackend:
             self._client.zadd(self._lru_key, {key: score})
 
     def _evict_if_over_capacity(self) -> None:
-        overflow = self._client.zcard(self._lru_key) - self._max_size
+        # Members whose underlying value key has expired via TTL are still in
+        # the LRU sorted set. Prune those ghosts first so the eviction budget
+        # reflects only live entries -- otherwise ``zcard`` counts expired keys
+        # and would prematurely evict genuinely-live entries.
+        members = self._client.zrange(self._lru_key, 0, -1)
+        if not members:
+            return
+        live: list[object] = []
+        dead: list[object] = []
+        for member in members:
+            key = member.decode("utf-8") if isinstance(member, bytes) else member
+            if self._client.exists(self._value_prefix + key):
+                live.append(member)
+            else:
+                dead.append(member)
+        if dead:
+            self._client.zrem(self._lru_key, *dead)
+
+        overflow = len(live) - self._max_size
         if overflow <= 0:
             return
-        stale = self._client.zrange(self._lru_key, 0, overflow - 1)
-        if not stale:
-            return
+        # ``live`` preserves the ascending-score (oldest-first) order from
+        # ``zrange``, so the first ``overflow`` live members are the true LRU
+        # entries to evict.
+        stale = live[:overflow]
         for member in stale:
             key = member.decode("utf-8") if isinstance(member, bytes) else member
             self._client.delete(self._value_prefix + key)
         self._client.zrem(self._lru_key, *stale)
+
+    def _prune_lru_members(self, keys: Sequence[str]) -> None:
+        """Drop LRU sorted-set members for keys with no live value entry."""
+
+        if keys:
+            self._client.zrem(self._lru_key, *keys)
 
     @staticmethod
     def _validate_key(key: object) -> None:

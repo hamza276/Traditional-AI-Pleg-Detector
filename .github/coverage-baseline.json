@@ -60,7 +60,7 @@
     "src/plagiarism_engine/stage4_semantic_search/embedding_engine.py": 85.0,
     "src/plagiarism_engine/stage4_semantic_search/local_vector_index.py": 83.87,
     "src/plagiarism_engine/stage4_semantic_search/orchestrator.py": 84.3,
-    "src/plagiarism_engine/stage4_semantic_search/redis_embedding_cache.py": 90.53,
+    "src/plagiarism_engine/stage4_semantic_search/redis_embedding_cache.py": 91.96,
     "src/plagiarism_engine/stage4_semantic_search/segmentation.py": 81.2,
     "src/plagiarism_engine/stage4_semantic_search/sentence_transformer_encoder.py": 98.11,
     "src/plagiarism_engine/stage5_stylometry/__init__.py": 100.0,
