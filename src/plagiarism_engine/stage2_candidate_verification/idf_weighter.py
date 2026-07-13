@@ -8,6 +8,8 @@ import math
 from types import MappingProxyType
 from typing import Iterable, Mapping
 
+from plagiarism_engine.settings import Stage2Settings, default_settings
+
 from .rkr_gst import RawTile
 
 
@@ -60,15 +62,16 @@ class StaticIDFWeighter:
         self,
         idf_weights: Mapping[str, float] | None = None,
         *,
-        common_idf_threshold: float = 1.0,
-        rare_idf_threshold: float = 3.0,
-        decisive_fraction: float = 0.70,
-        suppress_common_matches: bool = True,
-        rare_decay: float = 1.0,
-        mixed_decay: float = 0.985,
-        common_decay: float = 0.90,
-        unknown_decay: float = 0.95,
-        min_structural_weight: float = 0.05,
+        common_idf_threshold: float | None = None,
+        rare_idf_threshold: float | None = None,
+        decisive_fraction: float | None = None,
+        suppress_common_matches: bool | None = None,
+        rare_decay: float | None = None,
+        mixed_decay: float | None = None,
+        common_decay: float | None = None,
+        unknown_decay: float | None = None,
+        min_structural_weight: float | None = None,
+        stage2_settings: Stage2Settings | None = None,
     ) -> None:
         """Create a static IDF weighter.
 
@@ -86,7 +89,31 @@ class StaticIDFWeighter:
             common_decay: Per-token decay factor for common tiles.
             unknown_decay: Per-token decay factor for unknown tiles.
             min_structural_weight: Lower clamp for geometric decay.
+            stage2_settings: Optional settings override. Defaults to the
+                shared :data:`~plagiarism_engine.settings.default_settings`
+                Stage 2 group. Every argument above defaults to the matching
+                attribute on this settings group when omitted.
         """
+
+        resolved_settings = stage2_settings or default_settings.stage2
+        if common_idf_threshold is None:
+            common_idf_threshold = resolved_settings.common_idf_threshold
+        if rare_idf_threshold is None:
+            rare_idf_threshold = resolved_settings.rare_idf_threshold
+        if decisive_fraction is None:
+            decisive_fraction = resolved_settings.decisive_fraction
+        if suppress_common_matches is None:
+            suppress_common_matches = resolved_settings.suppress_common_matches
+        if rare_decay is None:
+            rare_decay = resolved_settings.rare_decay
+        if mixed_decay is None:
+            mixed_decay = resolved_settings.mixed_decay
+        if common_decay is None:
+            common_decay = resolved_settings.common_decay
+        if unknown_decay is None:
+            unknown_decay = resolved_settings.unknown_decay
+        if min_structural_weight is None:
+            min_structural_weight = resolved_settings.min_structural_weight
 
         for name, value in {
             "common_idf_threshold": common_idf_threshold,

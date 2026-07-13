@@ -9,6 +9,8 @@ from typing import Mapping, Sequence
 
 import mmh3
 
+from plagiarism_engine.settings import Stage1Settings, default_settings
+
 from .tokenizer_chunker import TokenSpan
 
 
@@ -62,29 +64,44 @@ class WinnowingFingerprinter:
         *,
         k: int,
         window_size: int,
-        hash_seed: int = 13,
-        min_idf_weight: float = 0.0,
+        hash_seed: int | None = None,
+        min_idf_weight: float | None = None,
         stop_kgrams: frozenset[str] = frozenset(),
         idf_weights: Mapping[str, float] | None = None,
-        default_idf_weight: float = 1.0,
+        default_idf_weight: float | None = None,
+        stage1_settings: Stage1Settings | None = None,
     ) -> None:
         """Create a Winnowing fingerprinter.
 
         Args:
             k: Number of tokens per k-gram.
             window_size: Number of k-gram hashes per Winnowing window.
-            hash_seed: Fixed seed for deterministic k-gram hashing.
+            hash_seed: Fixed seed for deterministic k-gram hashing. Defaults
+                to ``stage1_settings.winnowing_hash_seed`` when omitted.
             min_idf_weight: Suppress k-grams whose known IDF weight is below
-                this threshold.
+                this threshold. Defaults to ``stage1_settings.min_idf_weight``
+                when omitted.
             stop_kgrams: Explicit boilerplate k-grams to suppress.
             idf_weights: Optional corpus-level IDF weights.
             default_idf_weight: Weight assigned to k-grams absent from
-                ``idf_weights``.
+                ``idf_weights``. Defaults to
+                ``stage1_settings.default_idf_weight`` when omitted.
+            stage1_settings: Optional settings override. Defaults to the
+                shared :data:`~plagiarism_engine.settings.default_settings`
+                Stage 1 group.
 
         Raises:
             TypeError: If parameters have invalid types.
             ValueError: If numeric parameters are invalid.
         """
+
+        resolved_settings = stage1_settings or default_settings.stage1
+        if hash_seed is None:
+            hash_seed = resolved_settings.winnowing_hash_seed
+        if min_idf_weight is None:
+            min_idf_weight = resolved_settings.min_idf_weight
+        if default_idf_weight is None:
+            default_idf_weight = resolved_settings.default_idf_weight
 
         if not isinstance(k, int):
             raise TypeError("k must be an integer.")

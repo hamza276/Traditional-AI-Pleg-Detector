@@ -12,6 +12,9 @@ from typing import Protocol, Sequence, runtime_checkable
 import numpy as np
 from numpy.typing import NDArray
 
+from plagiarism_engine.observability.metrics import record_cache_lookup
+from plagiarism_engine.settings import Stage4Settings, default_settings
+
 from .embedding_cache import (
     CacheLookupStats,
     EmbeddingCacheBackend,
@@ -129,7 +132,15 @@ class DeterministicHashingEncoder:
     vectors are stable across platforms.
     """
 
-    def __init__(self, *, dimension: int = 384) -> None:
+    def __init__(
+        self,
+        *,
+        dimension: int | None = None,
+        stage4_settings: Stage4Settings | None = None,
+    ) -> None:
+        resolved_settings = stage4_settings or default_settings.stage4
+        if dimension is None:
+            dimension = resolved_settings.encoder_dimension
         if not isinstance(dimension, int):
             raise TypeError("dimension must be an integer.")
         if dimension <= 0:
@@ -169,15 +180,16 @@ class VectorEmbeddingEngine:
         self,
         *,
         encoder: VectorEncoder | Callable[[Sequence[str]], Float32Matrix] | None = None,
-        model_id: str = "deterministic-hashing-encoder",
+        model_id: str | None = None,
         cache_backend: EmbeddingCacheBackend | None = None,
         key_builder: EmbeddingCacheKeyBuilder | None = None,
-        use_cache: bool = True,
+        use_cache: bool | None = None,
         embedding_dim: int | None = None,
-        normalize_vectors: bool = True,
-        max_items_per_batch: int = 64,
-        max_total_chars_per_batch: int = 32_000,
-        max_batch_tokens: int = 4_096,
+        normalize_vectors: bool | None = None,
+        max_items_per_batch: int | None = None,
+        max_total_chars_per_batch: int | None = None,
+        max_batch_tokens: int | None = None,
+        stage4_settings: Stage4Settings | None = None,
     ) -> None:
         """Create the vector embedding engine.
 
@@ -196,7 +208,36 @@ class VectorEmbeddingEngine:
                 and maximum characters for a split oversized payload.
             max_batch_tokens: Maximum total tokens per encoder call and maximum
                 tokens for a split oversized payload.
+            stage4_settings: Optional settings override. Defaults to the
+                shared :data:`~plagiarism_engine.settings.default_settings`
+                Stage 4 group. Every argument above (except ``embedding_dim``,
+                which is a true optional inference toggle) defaults to the
+                matching attribute on this settings group when omitted.
+
+        Note:
+            When ``encoder`` is omitted, the concrete encoder is selected by
+            ``stage4_settings.encoder_backend``: ``"hashing"`` (the default)
+            uses :class:`DeterministicHashingEncoder`; ``"sentence_transformer"``
+            uses :class:`~.sentence_transformer_encoder.SentenceTransformerEncoder`,
+            a real (lazily-loaded) bi-encoder.
         """
+
+        resolved_settings = stage4_settings or default_settings.stage4
+        if model_id is None:
+            if encoder is None and resolved_settings.encoder_backend == "sentence_transformer":
+                model_id = resolved_settings.sentence_transformer_model_id
+            else:
+                model_id = resolved_settings.model_id
+        if use_cache is None:
+            use_cache = resolved_settings.use_cache
+        if normalize_vectors is None:
+            normalize_vectors = resolved_settings.normalize_vectors
+        if max_items_per_batch is None:
+            max_items_per_batch = resolved_settings.max_items_per_batch
+        if max_total_chars_per_batch is None:
+            max_total_chars_per_batch = resolved_settings.max_total_chars_per_batch
+        if max_batch_tokens is None:
+            max_batch_tokens = resolved_settings.max_batch_tokens
 
         if not isinstance(model_id, str) or not model_id.strip():
             raise ValueError("model_id must be a non-empty string.")
@@ -221,9 +262,21 @@ class VectorEmbeddingEngine:
         if cache_backend is not None and not isinstance(cache_backend, EmbeddingCacheBackend):
             raise TypeError("cache_backend must implement EmbeddingCacheBackend.")
 
-        selected_encoder = encoder or DeterministicHashingEncoder(
-            dimension=embedding_dim or 384
-        )
+        if encoder is not None:
+            selected_encoder = encoder
+        elif resolved_settings.encoder_backend == "sentence_transformer":
+            from .sentence_transformer_encoder import SentenceTransformerEncoder
+
+            selected_encoder = SentenceTransformerEncoder(stage4_settings=resolved_settings)
+        elif resolved_settings.encoder_backend == "hashing":
+            selected_encoder = DeterministicHashingEncoder(
+                dimension=embedding_dim or resolved_settings.encoder_dimension
+            )
+        else:
+            raise ValueError(
+                "unsupported stage4 encoder_backend: "
+                f"{resolved_settings.encoder_backend!r}."
+            )
         if not callable(selected_encoder) and not hasattr(selected_encoder, "encode"):
             raise TypeError("encoder must be callable or expose an encode() method.")
 
@@ -364,12 +417,17 @@ class VectorEmbeddingEngine:
 
         results = tuple(self._require_result(slot) for slot in result_slots)
         hits = sum(1 for result in results if result.from_cache)
+        misses = len(requests) - hits
+        # Observability side-effect only: recording cache metrics never alters
+        # the embeddings or stats returned below (and is a no-op when
+        # prometheus_client is absent).
+        record_cache_lookup(hits=hits, misses=misses)
         return EmbeddingEngineResult(
             embeddings=results,
             cache_stats=CacheLookupStats(
                 requested=len(requests),
                 hits=hits,
-                misses=len(requests) - hits,
+                misses=misses,
             ),
             planned_batches=planned_batches,
         )
@@ -434,14 +492,23 @@ class VectorEmbeddingEngine:
         while cursor < len(text):
             end = min(cursor + self._max_total_chars_per_batch, len(text))
             frame_text = text[cursor:end]
+            # Record the frame's real (whitespace) token count and weight by it,
+            # matching ``_split_token_request`` so every frame feeding
+            # ``_aggregate_frames`` carries a token-unit weight. Weighting by
+            # ``len(frame_text)`` (char units) here mixed units whenever this
+            # char-splitter is invoked for an oversized token inside an
+            # otherwise token-weighted request, letting a giant frame swamp its
+            # siblings. Normal inputs yield a single frame, whose weighted
+            # average is unit-independent, so their embeddings are unchanged.
+            token_count = len(frame_text.split())
             payloads.append(
                 EmbeddingPayload(
                     request_index=request_index,
                     frame_index=len(payloads),
                     text=frame_text,
-                    token_count=min(1, len(frame_text)),
+                    token_count=token_count,
                     char_count=len(frame_text),
-                    weight=float(len(frame_text)),
+                    weight=float(max(token_count, 1)),
                 )
             )
             cursor = end

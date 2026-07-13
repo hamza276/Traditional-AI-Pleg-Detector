@@ -10,6 +10,8 @@ from typing import Mapping, Sequence
 import numpy as np
 from numpy.typing import NDArray
 
+from plagiarism_engine.settings import Stage6Settings, default_settings
+
 
 FloatVector = NDArray[np.float32]
 BoolVector = NDArray[np.bool_]
@@ -29,6 +31,10 @@ class FeatureStage(str, Enum):
     STAGE4_SEMANTIC = "stage4_semantic"
     STAGE5_STYLOMETRY = "stage5_stylometry"
     CROSS_STAGE = "cross_stage"
+    # Additive: features from the ai_text (machine-generated-text detection)
+    # package -- see stage6_ml_fusion.ai_text_head. Never used by the
+    # plagiarism FusionFeatureSchema/RulesetFusionEngine.
+    AI_TEXT_SIGNAL = "ai_text_signal"
 
 
 class ImputationStrategy(str, Enum):
@@ -156,7 +162,8 @@ class FeatureAggregator:
         *,
         schema: FusionFeatureSchema | None = None,
         imputation_statistics: Mapping[str, float] | None = None,
-        clip_out_of_range: bool = True,
+        clip_out_of_range: bool | None = None,
+        stage6_settings: Stage6Settings | None = None,
     ) -> None:
         """Create the schema-enforcing feature aggregator.
 
@@ -167,7 +174,16 @@ class FeatureAggregator:
                 ``ImputationStrategy.MEAN``.
             clip_out_of_range: When true, out-of-range raw values are clipped
                 to the configured feature bounds. When false, they raise.
+                Defaults to ``stage6_settings.clip_out_of_range`` when
+                omitted.
+            stage6_settings: Optional settings override. Defaults to the
+                shared :data:`~plagiarism_engine.settings.default_settings`
+                Stage 6 group.
         """
+
+        resolved_settings = stage6_settings or default_settings.stage6
+        if clip_out_of_range is None:
+            clip_out_of_range = resolved_settings.clip_out_of_range
 
         if schema is not None and not isinstance(schema, FusionFeatureSchema):
             raise TypeError("schema must be FusionFeatureSchema or None.")

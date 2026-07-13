@@ -1,4 +1,4 @@
-"""Tests for the deterministic CLI smoke runner.
+"""Tests for the plagiarism engine CLI runner.
 
 All tests are fully offline, use only tmp_path fixtures, and do not require
 any production models, network access, or GPU hardware.
@@ -13,7 +13,9 @@ Coverage
 6. JSON payload contains the mandatory keys: verdict, probability,
    calibrated_probability, diagnostics, feature_vector.
 7. Existing output file is NOT overwritten unless ``--overwrite`` is passed.
-8. Diagnostics field contains ``runner_mode`` = ``deterministic_cli_smoke``.
+8. Diagnostics field contains ``runner_mode`` = ``real_pipeline`` by default
+   (the real Stage 1-3 pipeline; ``--smoke`` opts into the deterministic
+   heuristic runner instead -- see ``test_cli_real_engine.py``).
 9. Pretty-print flag produces indented JSON.
 10. Multiple source files are accepted.
 """
@@ -194,8 +196,8 @@ def test_mandatory_keys_present(tmp_path: Path) -> None:
     # verdict must be a known label
     assert payload["verdict"] in {"clear", "low", "moderate", "high", "critical"}
 
-    # diagnostics must have runner_mode
-    assert payload["diagnostics"]["runner_mode"] == "deterministic_cli_smoke"
+    # diagnostics must have runner_mode -- real pipeline by default
+    assert payload["diagnostics"]["runner_mode"] == "real_pipeline"
 
     # feature_vector must be a dict with numeric values
     fv = payload["feature_vector"]
@@ -266,13 +268,14 @@ def test_overwrite_flag_allows_replace(tmp_path: Path) -> None:
 
 
 def test_diagnostics_runner_mode(tmp_path: Path) -> None:
+    """No --engine/--smoke flag means the real Stage 1-3 pipeline runs."""
     suspicious = _make_text_file(tmp_path / "s.txt", "the cat sat on the mat")
     source = _make_text_file(tmp_path / "src.txt", "the cat sat on the mat")
 
     result = _run_cli("--suspicious", str(suspicious), "--sources", str(source))
     assert result.returncode == 0, result.stderr
     payload = json.loads(result.stdout)
-    assert payload["diagnostics"]["runner_mode"] == "deterministic_cli_smoke"
+    assert payload["diagnostics"]["runner_mode"] == "real_pipeline"
 
 
 # ---------------------------------------------------------------------------

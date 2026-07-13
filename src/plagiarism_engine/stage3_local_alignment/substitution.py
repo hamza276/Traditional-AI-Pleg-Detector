@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+from collections import OrderedDict
 from collections.abc import Iterable
 from dataclasses import dataclass
 import math
 from types import MappingProxyType
 from typing import Mapping
+
+from plagiarism_engine.settings import Stage3Settings, default_settings
 
 
 @dataclass(frozen=True, slots=True)
@@ -34,14 +37,16 @@ class SubstitutionMatrix:
         self,
         scores: Mapping[tuple[str, str], float] | None = None,
         *,
-        exact_match_score: float = 2.0,
-        mismatch_penalty: float = -1.0,
-        allow_subword_similarity: bool = True,
+        exact_match_score: float | None = None,
+        mismatch_penalty: float | None = None,
+        allow_subword_similarity: bool | None = None,
         subword_ngram_sizes: Iterable[int] = (3, 4),
-        subword_jaccard_threshold: float = 0.45,
-        soft_match_score: float = 1.0,
-        symmetric: bool = True,
-        casefold_subword: bool = True,
+        subword_jaccard_threshold: float | None = None,
+        soft_match_score: float | None = None,
+        symmetric: bool | None = None,
+        casefold_subword: bool | None = None,
+        decision_cache_max_size: int | None = None,
+        stage3_settings: Stage3Settings | None = None,
     ) -> None:
         """Create a substitution matrix.
 
@@ -59,7 +64,39 @@ class SubstitutionMatrix:
             soft_match_score: Maximum scale used for fallback soft matches.
             symmetric: If true, explicit scores are looked up bidirectionally.
             casefold_subword: If true, Unicode casefold before subword n-grams.
+            decision_cache_max_size: Bounds a per-instance least-recently-used
+                cache of ``decision()`` results keyed by
+                ``(left_token, right_token)``. ``decision()`` is a pure
+                function of its arguments for a given instance (this
+                instance's own configuration never changes after
+                construction), so caching never changes its output -- it
+                only avoids repeating the subword n-gram Jaccard computation
+                for token pairs the alignment DP revisits, which real text
+                does heavily via repeated common words.
+            stage3_settings: Optional settings override. Defaults to the
+                shared :data:`~plagiarism_engine.settings.default_settings`
+                Stage 3 group. Every argument above (except ``scores`` and
+                ``subword_ngram_sizes``) defaults to the matching attribute on
+                this settings group when omitted.
         """
+
+        resolved_settings = stage3_settings or default_settings.stage3
+        if exact_match_score is None:
+            exact_match_score = resolved_settings.exact_match_score
+        if mismatch_penalty is None:
+            mismatch_penalty = resolved_settings.mismatch_penalty
+        if allow_subword_similarity is None:
+            allow_subword_similarity = resolved_settings.allow_subword_similarity
+        if subword_jaccard_threshold is None:
+            subword_jaccard_threshold = resolved_settings.subword_jaccard_threshold
+        if soft_match_score is None:
+            soft_match_score = resolved_settings.soft_match_score
+        if symmetric is None:
+            symmetric = resolved_settings.symmetric
+        if casefold_subword is None:
+            casefold_subword = resolved_settings.casefold_subword
+        if decision_cache_max_size is None:
+            decision_cache_max_size = resolved_settings.decision_cache_max_size
 
         numeric_values = {
             "exact_match_score": exact_match_score,
@@ -84,6 +121,10 @@ class SubstitutionMatrix:
             raise TypeError("symmetric must be a boolean.")
         if not isinstance(casefold_subword, bool):
             raise TypeError("casefold_subword must be a boolean.")
+        if not isinstance(decision_cache_max_size, int):
+            raise TypeError("decision_cache_max_size must be an integer.")
+        if decision_cache_max_size <= 0:
+            raise ValueError("decision_cache_max_size must be greater than zero.")
 
         ngram_sizes = tuple(subword_ngram_sizes)
         if not ngram_sizes:
@@ -123,6 +164,8 @@ class SubstitutionMatrix:
         self._soft_match_score = float(soft_match_score)
         self._symmetric = symmetric
         self._casefold_subword = casefold_subword
+        self._decision_cache_max_size = decision_cache_max_size
+        self._decision_cache: OrderedDict[tuple[str, str], SubstitutionDecision] = OrderedDict()
 
     @property
     def max_match_score(self) -> float:
@@ -142,10 +185,34 @@ class SubstitutionMatrix:
         return self.decision(left_token, right_token).score
 
     def decision(self, left_token: str, right_token: str) -> SubstitutionDecision:
-        """Return a detailed deterministic scoring decision for a token pair."""
+        """Return a detailed deterministic scoring decision for a token pair.
+
+        Results are memoized per instance in a bounded least-recently-used
+        cache keyed by ``(left_token, right_token)``: this instance's own
+        configuration never changes after construction, so the result for a
+        given token pair is always identical -- memoizing it only avoids
+        repeating the subword n-gram Jaccard computation for pairs the
+        alignment DP revisits, which real text does heavily via repeated
+        common words.
+        """
 
         self._validate_token(left_token, "left_token")
         self._validate_token(right_token, "right_token")
+
+        cache_key = (left_token, right_token)
+        cached = self._decision_cache.get(cache_key)
+        if cached is not None:
+            self._decision_cache.move_to_end(cache_key)
+            return cached
+
+        result = self._compute_decision(left_token, right_token)
+        self._decision_cache[cache_key] = result
+        if len(self._decision_cache) > self._decision_cache_max_size:
+            self._decision_cache.popitem(last=False)
+        return result
+
+    def _compute_decision(self, left_token: str, right_token: str) -> SubstitutionDecision:
+        """Compute a scoring decision for a token pair (uncached)."""
 
         explicit = self._lookup_explicit(left_token, right_token)
         if explicit is not None:

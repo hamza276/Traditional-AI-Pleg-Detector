@@ -13,6 +13,8 @@ from types import MappingProxyType
 from typing import Mapping
 import unicodedata
 
+from plagiarism_engine.settings import Stage1Settings, default_settings
+
 
 @dataclass(frozen=True, slots=True)
 class NormalizedDocument:
@@ -55,7 +57,9 @@ class TextIngestor:
         self,
         homoglyph_map: Mapping[str, str] | None = None,
         normalization_form: str = REQUIRED_NORMALIZATION_FORM,
-        normalization_version: str = "stage1.v1",
+        normalization_version: str | None = None,
+        *,
+        stage1_settings: Stage1Settings | None = None,
     ) -> None:
         """Create a text ingestor.
 
@@ -66,12 +70,21 @@ class TextIngestor:
             normalization_form: Unicode normalization form. Stage 1 requires
                 ``NFKC``.
             normalization_version: Persisted policy version for auditability.
+                Defaults to ``stage1_settings.normalization_version`` when
+                omitted.
+            stage1_settings: Optional settings override. Defaults to the
+                shared :data:`~plagiarism_engine.settings.default_settings`
+                Stage 1 group.
 
         Raises:
             TypeError: If the mapping or version values are not strings.
             ValueError: If the normalization form or mapping entries are
                 invalid.
         """
+
+        resolved_settings = stage1_settings or default_settings.stage1
+        if normalization_version is None:
+            normalization_version = resolved_settings.normalization_version
 
         if normalization_form != self.REQUIRED_NORMALIZATION_FORM:
             raise ValueError(

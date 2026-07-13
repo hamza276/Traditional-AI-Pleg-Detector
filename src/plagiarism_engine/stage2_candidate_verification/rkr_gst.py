@@ -6,6 +6,8 @@ from dataclasses import dataclass
 import hashlib
 from typing import Sequence
 
+from plagiarism_engine.settings import Stage2Settings, default_settings
+
 from .chunk_stitcher import StitchedTokenWindow
 
 
@@ -73,13 +75,14 @@ class RKRGSTEngine:
     def __init__(
         self,
         *,
-        min_match_len: int = 8,
-        max_window_tokens: int = 128,
-        max_sequence_tokens: int = 50_000,
-        max_hash_bucket_size: int = 128,
-        max_match_candidates_per_pass: int = 200_000,
-        max_tiles: int = 50_000,
-        base: int = 257,
+        min_match_len: int | None = None,
+        max_window_tokens: int | None = None,
+        max_sequence_tokens: int | None = None,
+        max_hash_bucket_size: int | None = None,
+        max_match_candidates_per_pass: int | None = None,
+        max_tiles: int | None = None,
+        base: int | None = None,
+        stage2_settings: Stage2Settings | None = None,
     ) -> None:
         """Create the exact-match engine.
 
@@ -94,7 +97,27 @@ class RKRGSTEngine:
                 during one pass.
             max_tiles: Hard cap on emitted non-overlapping tiles.
             base: Polynomial rolling hash base. The required default is 257.
+            stage2_settings: Optional settings override. Defaults to the
+                shared :data:`~plagiarism_engine.settings.default_settings`
+                Stage 2 group. Every numeric argument above defaults to the
+                matching attribute on this settings group when omitted.
         """
+
+        resolved_settings = stage2_settings or default_settings.stage2
+        if min_match_len is None:
+            min_match_len = resolved_settings.min_match_len
+        if max_window_tokens is None:
+            max_window_tokens = resolved_settings.max_window_tokens
+        if max_sequence_tokens is None:
+            max_sequence_tokens = resolved_settings.max_sequence_tokens
+        if max_hash_bucket_size is None:
+            max_hash_bucket_size = resolved_settings.max_hash_bucket_size
+        if max_match_candidates_per_pass is None:
+            max_match_candidates_per_pass = resolved_settings.max_match_candidates_per_pass
+        if max_tiles is None:
+            max_tiles = resolved_settings.max_tiles
+        if base is None:
+            base = resolved_settings.base
 
         for name, value in {
             "min_match_len": min_match_len,

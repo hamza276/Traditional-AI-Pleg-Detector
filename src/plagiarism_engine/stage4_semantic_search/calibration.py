@@ -6,6 +6,8 @@ from dataclasses import dataclass
 import math
 from typing import Mapping, Sequence
 
+from plagiarism_engine.settings import Stage4Settings, default_settings
+
 from .local_vector_index import VectorSearchResult
 
 
@@ -73,11 +75,12 @@ class LanguagePairThresholdPolicy:
             LanguagePairCalibration | CalibrationSpec,
         ]
         | None = None,
-        default_scale: float = 1.0,
-        default_bias: float = 0.0,
-        default_threshold: float = 0.70,
-        unknown_language_code: str = "und",
-        clamp_scores: bool = True,
+        default_scale: float | None = None,
+        default_bias: float | None = None,
+        default_threshold: float | None = None,
+        unknown_language_code: str | None = None,
+        clamp_scores: bool | None = None,
+        stage4_settings: Stage4Settings | None = None,
     ) -> None:
         """Create a language-pair threshold policy.
 
@@ -92,7 +95,25 @@ class LanguagePairThresholdPolicy:
             default_threshold: Threshold used for missing language pairs.
             unknown_language_code: Replacement for ``None`` language values.
             clamp_scores: Clamp calibrated scores into ``[0.0, 1.0]``.
+            stage4_settings: Optional settings override. Defaults to the
+                shared :data:`~plagiarism_engine.settings.default_settings`
+                Stage 4 group. Every argument above (except
+                ``language_matrix``) defaults to the matching
+                ``calibration_*`` attribute on this settings group when
+                omitted.
         """
+
+        resolved_settings = stage4_settings or default_settings.stage4
+        if default_scale is None:
+            default_scale = resolved_settings.calibration_default_scale
+        if default_bias is None:
+            default_bias = resolved_settings.calibration_default_bias
+        if default_threshold is None:
+            default_threshold = resolved_settings.calibration_default_threshold
+        if unknown_language_code is None:
+            unknown_language_code = resolved_settings.calibration_unknown_language_code
+        if clamp_scores is None:
+            clamp_scores = resolved_settings.calibration_clamp_scores
 
         for name, value in {
             "default_scale": default_scale,

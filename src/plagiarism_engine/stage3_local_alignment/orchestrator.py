@@ -6,6 +6,8 @@ from dataclasses import dataclass
 import math
 from typing import Iterable, Protocol, Sequence, runtime_checkable
 
+from plagiarism_engine.settings import Stage3Settings, default_settings
+
 from .local_alignment import (
     AlignmentMode,
     LocalAlignmentEngine,
@@ -152,9 +154,10 @@ class AlignmentOrchestrator:
         window_builder: AnchorDrivenWindowBuilder | None = None,
         alignment_engine: LocalAlignmentEngine | None = None,
         syntax_engine: SyntacticTreeDistanceEngine | None = None,
-        trigger_syntax_min_alignment_similarity: float = 0.65,
+        trigger_syntax_min_alignment_similarity: float | None = None,
         band_width: int | None = None,
-        max_windows_per_pair: int = 1_000,
+        max_windows_per_pair: int | None = None,
+        stage3_settings: Stage3Settings | None = None,
     ) -> None:
         """Create the Stage 3 orchestrator.
 
@@ -169,7 +172,20 @@ class AlignmentOrchestrator:
             band_width: Optional band width passed to the alignment engine.
                 ``None`` lets the engine choose full vs rolling mode.
             max_windows_per_pair: Orchestrator-level cap after frame building.
+            stage3_settings: Optional settings override. Defaults to the
+                shared :data:`~plagiarism_engine.settings.default_settings`
+                Stage 3 group.
         """
+
+        resolved_settings = stage3_settings or default_settings.stage3
+        if trigger_syntax_min_alignment_similarity is None:
+            trigger_syntax_min_alignment_similarity = (
+                resolved_settings.trigger_syntax_min_alignment_similarity
+            )
+        if band_width is None:
+            band_width = resolved_settings.band_width
+        if max_windows_per_pair is None:
+            max_windows_per_pair = resolved_settings.max_windows_per_pair
 
         if not isinstance(slice_store, DocumentSliceStore):
             raise TypeError("slice_store must implement DocumentSliceStore.")

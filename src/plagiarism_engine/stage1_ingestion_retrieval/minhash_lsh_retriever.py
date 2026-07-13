@@ -4,13 +4,19 @@ from __future__ import annotations
 
 from collections import Counter
 from dataclasses import dataclass
+import logging
 import math
 import threading
 from typing import Iterable, Mapping, Protocol, Sequence, runtime_checkable
 
 import mmh3
 
+from plagiarism_engine.settings import Stage1Settings, StorageSettings, default_settings
+
 from .tokenizer_chunker import TextChunk
+
+
+LOGGER = logging.getLogger(__name__)
 
 
 MetadataValue = str | int | float | bool
@@ -243,6 +249,44 @@ class InMemoryStorageBackend:
                 raise ValueError("metadata float values must be finite.")
 
 
+def build_default_storage_backend(
+    *,
+    storage_settings: StorageSettings | None = None,
+) -> StorageBackend:
+    """Construct the ``StorageBackend`` selected by ``storage_settings``.
+
+    Defaults to :class:`InMemoryStorageBackend` (``"memory"``, the runtime
+    default -- nothing changes for callers who never configure
+    ``storage.retrieval_backend``). Selecting ``"redis"`` lazily imports and
+    constructs
+    :class:`~plagiarism_engine.stage1_ingestion_retrieval.redis_storage_backend.RedisStorageBackend`
+    so environments without the ``redis`` package never pay an import cost
+    unless ``"redis"`` is actually selected.
+
+    Raises:
+        ValueError: If ``storage_settings.retrieval_backend`` is not one of
+            ``"memory"`` or ``"redis"``.
+    """
+
+    resolved_settings = storage_settings or default_settings.storage
+    backend = resolved_settings.retrieval_backend
+    if backend == "memory":
+        LOGGER.debug(
+            "retrieval storage backend selected",
+            extra={"event": "storage_backend_selected", "backend": "memory"},
+        )
+        return InMemoryStorageBackend()
+    if backend == "redis":
+        from .redis_storage_backend import RedisStorageBackend
+
+        LOGGER.info(
+            "retrieval storage backend selected",
+            extra={"event": "storage_backend_selected", "backend": "redis"},
+        )
+        return RedisStorageBackend(storage_settings=resolved_settings)
+    raise ValueError(f"unsupported storage.retrieval_backend: {backend!r}.")
+
+
 class MinHashLSHRetriever:
     """Chunk-level approximate retrieval using MinHash and explicit LSH bands.
 
@@ -255,28 +299,60 @@ class MinHashLSHRetriever:
         self,
         *,
         storage_backend: StorageBackend,
-        num_perm: int = 128,
-        threshold: float = 0.5,
-        num_bands: int = 32,
-        hash_seed: int = 13,
-        namespace: str = "default",
+        num_perm: int | None = None,
+        threshold: float | None = None,
+        num_bands: int | None = None,
+        hash_seed: int | None = None,
+        namespace: str | None = None,
+        max_candidates_per_query: int | None = None,
+        stage1_settings: Stage1Settings | None = None,
     ) -> None:
         """Create a chunk-level MinHash LSH retriever.
 
         Args:
             storage_backend: Injected persistence backend.
-            num_perm: Number of MinHash permutations.
+            num_perm: Number of MinHash permutations. Defaults to
+                ``stage1_settings.num_perm`` when omitted.
             threshold: Minimum estimated Jaccard similarity returned by
-                ``query``.
+                ``query``. Defaults to ``stage1_settings.threshold`` when
+                omitted.
             num_bands: Number of LSH bands. ``num_perm`` must be divisible by
-                this value.
-            hash_seed: Fixed seed for MinHash and bucket hashing.
+                this value. Defaults to ``stage1_settings.num_bands`` when
+                omitted.
+            hash_seed: Fixed seed for MinHash and bucket hashing. Defaults to
+                ``stage1_settings.hash_seed`` when omitted.
             namespace: Logical namespace included in Redis-ready bucket keys.
+                Defaults to ``stage1_settings.namespace`` when omitted.
+            max_candidates_per_query: Hard cap on the number of bucket-matched
+                candidates that are scored (signature loaded and Jaccard
+                estimated) per ``query`` call. Candidates are ranked by
+                descending matched-band count (then ascending chunk id) before
+                the cap is applied, so the most-evidenced candidates are kept.
+                This bounds per-query cost when a boilerplate/common chunk
+                creates a "hot" LSH bucket shared by many chunks. Defaults to
+                ``stage1_settings.max_candidates_per_query`` when omitted.
+            stage1_settings: Optional settings override. Defaults to the
+                shared :data:`~plagiarism_engine.settings.default_settings`
+                Stage 1 group.
 
         Raises:
             TypeError: If parameters have invalid types.
             ValueError: If numeric parameters are outside accepted ranges.
         """
+
+        resolved_settings = stage1_settings or default_settings.stage1
+        if num_perm is None:
+            num_perm = resolved_settings.num_perm
+        if threshold is None:
+            threshold = resolved_settings.threshold
+        if num_bands is None:
+            num_bands = resolved_settings.num_bands
+        if hash_seed is None:
+            hash_seed = resolved_settings.hash_seed
+        if namespace is None:
+            namespace = resolved_settings.namespace
+        if max_candidates_per_query is None:
+            max_candidates_per_query = resolved_settings.max_candidates_per_query
 
         if not isinstance(storage_backend, StorageBackend):
             raise TypeError("storage_backend must implement StorageBackend.")
@@ -290,6 +366,8 @@ class MinHashLSHRetriever:
             raise TypeError("threshold must be numeric.")
         if not isinstance(namespace, str):
             raise TypeError("namespace must be a string.")
+        if not isinstance(max_candidates_per_query, int):
+            raise TypeError("max_candidates_per_query must be an integer.")
 
         threshold_float = float(threshold)
         if num_perm <= 0:
@@ -306,6 +384,8 @@ class MinHashLSHRetriever:
             raise ValueError("namespace must not be empty.")
         if ":" in namespace:
             raise ValueError("namespace must not contain ':'.")
+        if max_candidates_per_query <= 0:
+            raise ValueError("max_candidates_per_query must be greater than zero.")
 
         self._storage = storage_backend
         self._num_perm = num_perm
@@ -314,6 +394,7 @@ class MinHashLSHRetriever:
         self._rows_per_band = num_perm // num_bands
         self._hash_seed = hash_seed
         self._namespace = namespace
+        self._max_candidates_per_query = max_candidates_per_query
 
     @property
     def num_perm(self) -> int:
@@ -338,6 +419,12 @@ class MinHashLSHRetriever:
         """Return the number of MinHash rows per LSH band."""
 
         return self._rows_per_band
+
+    @property
+    def max_candidates_per_query(self) -> int:
+        """Return the per-query cap on candidates scored before truncation."""
+
+        return self._max_candidates_per_query
 
     def build_signature(
         self,
@@ -500,11 +587,27 @@ class MinHashLSHRetriever:
         for bucket_key in self.bucket_keys_for_signature(signature):
             matched_counts.update(self._storage.get_bucket_members(bucket_key))
 
-        candidates: list[LSHChunkCandidate] = []
-        for candidate_chunk_id, matched_bands in matched_counts.items():
-            if not include_self and candidate_chunk_id == signature.chunk_id:
-                continue
+        if not include_self:
+            # Exclude the self-chunk *before* the hot-bucket cap below. The
+            # self-chunk collides in every band, so it ranks at the top of the
+            # count-ordered candidates; capping first and then dropping it in
+            # the scoring loop would spend one capped slot on it and yield one
+            # fewer genuine candidate than the cap intends (off-by-one).
+            matched_counts.pop(signature.chunk_id, None)
 
+        scoring_candidates: Iterable[tuple[str, int]] = matched_counts.items()
+        if len(matched_counts) > self._max_candidates_per_query:
+            # Guard the scoring loop itself (not just the final `limit`
+            # truncation below): rank by descending matched-band count first
+            # so a boilerplate/hot bucket cannot force unbounded per-candidate
+            # signature loads and Jaccard estimation.
+            scoring_candidates = sorted(
+                matched_counts.items(),
+                key=lambda item: (-item[1], item[0]),
+            )[: self._max_candidates_per_query]
+
+        candidates: list[LSHChunkCandidate] = []
+        for candidate_chunk_id, matched_bands in scoring_candidates:
             candidate_signature = self._storage.load_signature(candidate_chunk_id)
             if candidate_signature is None:
                 continue

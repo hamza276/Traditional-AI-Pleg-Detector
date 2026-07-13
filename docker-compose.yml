@@ -1,0 +1,67 @@
+# Production-style local stack: the plagiarism-engine API + Redis (storage,
+# embedding cache, and rate-limit backend) + Prometheus (scrapes /metrics) +
+# Grafana (provisioned datasource + starter dashboard).
+#
+# Copy .env.example to .env and adjust before running:
+#   docker compose up --build
+#
+# Nothing here commits a secret -- .env is git-ignored; .env.example carries
+# only placeholders.
+
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: runtime
+    image: plagiarism-engine:latest
+    env_file:
+      - .env
+    environment:
+      # Point the app at the compose Redis regardless of .env's default. These
+      # win because compose environment overrides env_file.
+      PLAGENGINE_STORAGE__REDIS_URL: redis://redis:6379/0
+    ports:
+      - "${PLAGENGINE_SERVER__PORT:-8000}:8000"
+    depends_on:
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    restart: unless-stopped
+
+  prometheus:
+    image: prom/prometheus:v2.54.1
+    volumes:
+      - ./deploy/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.retention.time=7d"
+    ports:
+      - "9090:9090"
+    depends_on:
+      - app
+    restart: unless-stopped
+
+  grafana:
+    image: grafana/grafana:11.2.0
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes:
+      - ./deploy/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./deploy/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    ports:
+      - "3000:3000"
+    depends_on:
+      - prometheus
+    restart: unless-stopped

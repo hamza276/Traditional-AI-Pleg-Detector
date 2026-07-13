@@ -1,5 +1,13 @@
 """Stage 6: ML evidence fusion and final verdict generation."""
 
+from .ai_text_head import (
+    AiTextBand,
+    AiTextCalibrationDecision,
+    AiTextHeadResult,
+    AiTextLabel,
+    AiTextVerdictGenerator,
+    default_ai_text_feature_schema,
+)
 from .calibration import (
     CalibrationDecision,
     StrictnessLevel,
@@ -29,6 +37,11 @@ from .verdict_generator import PlagiarismVerdict, VerdictGenerator
 
 __all__ = [
     "AggregatedFeatureVector",
+    "AiTextBand",
+    "AiTextCalibrationDecision",
+    "AiTextHeadResult",
+    "AiTextLabel",
+    "AiTextVerdictGenerator",
     "CalibrationDecision",
     "ExplanationMapper",
     "ExplanationReason",
@@ -51,4 +64,5 @@ __all__ = [
     "VerdictExplanation",
     "VerdictGenerator",
     "VerdictLabel",
+    "default_ai_text_feature_schema",
 ]

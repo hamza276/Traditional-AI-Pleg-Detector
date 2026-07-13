@@ -14,6 +14,8 @@ from typing import Sequence
 
 import regex
 
+from plagiarism_engine.settings import Stage4Settings, default_settings
+
 
 class SegmentationMode(StrEnum):
     """Supported Stage 4 segmentation strategies."""
@@ -165,11 +167,12 @@ class MultiGranularFrameSplitter:
     def __init__(
         self,
         *,
-        mode: SegmentationMode = SegmentationMode.SENTENCE,
-        sliding_window_tokens: int = 96,
-        sliding_window_stride: int = 48,
-        min_segment_tokens: int = 3,
-        max_segments_per_scope: int = 10_000,
+        mode: SegmentationMode | None = None,
+        sliding_window_tokens: int | None = None,
+        sliding_window_stride: int | None = None,
+        min_segment_tokens: int | None = None,
+        max_segments_per_scope: int | None = None,
+        stage4_settings: Stage4Settings | None = None,
     ) -> None:
         """Create a Stage 4 frame splitter.
 
@@ -180,7 +183,22 @@ class MultiGranularFrameSplitter:
             min_segment_tokens: Small sentence fragments are merged forward until
                 this token count is reached when sentence segmentation is used.
             max_segments_per_scope: Safety cap for emitted segments per scope.
+            stage4_settings: Optional settings override. Defaults to the
+                shared :data:`~plagiarism_engine.settings.default_settings`
+                Stage 4 group.
         """
+
+        resolved_settings = stage4_settings or default_settings.stage4
+        if mode is None:
+            mode = SegmentationMode(resolved_settings.segmentation_mode)
+        if sliding_window_tokens is None:
+            sliding_window_tokens = resolved_settings.sliding_window_tokens
+        if sliding_window_stride is None:
+            sliding_window_stride = resolved_settings.sliding_window_stride
+        if min_segment_tokens is None:
+            min_segment_tokens = resolved_settings.min_segment_tokens
+        if max_segments_per_scope is None:
+            max_segments_per_scope = resolved_settings.max_segments_per_scope
 
         if not isinstance(mode, SegmentationMode):
             mode = SegmentationMode(mode)

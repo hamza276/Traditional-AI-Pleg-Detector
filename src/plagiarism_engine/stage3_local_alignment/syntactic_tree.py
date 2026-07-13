@@ -8,6 +8,8 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import Callable, Protocol
 
+from plagiarism_engine.settings import Stage3Settings, default_settings
+
 
 class TreeNodeLike(Protocol):
     """Parser-neutral syntax tree node protocol."""
@@ -73,9 +75,10 @@ class SyntacticTreeDistanceEngine:
     def __init__(
         self,
         *,
-        max_exact_ted_nodes: int = 256,
-        max_total_nodes: int = 100_000,
-        use_structural_hash_for_fallback: bool = True,
+        max_exact_ted_nodes: int | None = None,
+        max_total_nodes: int | None = None,
+        use_structural_hash_for_fallback: bool | None = None,
+        stage3_settings: Stage3Settings | None = None,
     ) -> None:
         """Create the syntax similarity engine.
 
@@ -85,7 +88,20 @@ class SyntacticTreeDistanceEngine:
             max_total_nodes: Hard cap for flattening a single tree.
             use_structural_hash_for_fallback: Prefer ``structural_hash`` values
                 over raw node kinds during multiset fallback.
+            stage3_settings: Optional settings override. Defaults to the
+                shared :data:`~plagiarism_engine.settings.default_settings`
+                Stage 3 group.
         """
+
+        resolved_settings = stage3_settings or default_settings.stage3
+        if max_exact_ted_nodes is None:
+            max_exact_ted_nodes = resolved_settings.max_exact_ted_nodes
+        if max_total_nodes is None:
+            max_total_nodes = resolved_settings.max_total_nodes
+        if use_structural_hash_for_fallback is None:
+            use_structural_hash_for_fallback = (
+                resolved_settings.use_structural_hash_for_fallback
+            )
 
         for name, value in {
             "max_exact_ted_nodes": max_exact_ted_nodes,

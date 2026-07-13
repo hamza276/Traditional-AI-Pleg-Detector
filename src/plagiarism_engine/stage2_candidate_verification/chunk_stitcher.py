@@ -11,6 +11,7 @@ from dataclasses import dataclass
 import re
 from typing import Sequence
 
+from plagiarism_engine.settings import Stage2Settings, default_settings
 from plagiarism_engine.stage1_ingestion_retrieval.tokenizer_chunker import TextChunk
 
 
@@ -96,20 +97,33 @@ class BoundaryAwareChunkStitcher:
     def __init__(
         self,
         *,
-        max_chunks_per_stitch: int = 512,
-        max_window_tokens: int = 50_000,
+        max_chunks_per_stitch: int | None = None,
+        max_window_tokens: int | None = None,
+        stage2_settings: Stage2Settings | None = None,
     ) -> None:
         """Create a stitcher.
 
         Args:
             max_chunks_per_stitch: Hard cap on chunks accepted in one call.
+                Defaults to ``stage2_settings.stitcher_max_chunks_per_stitch``
+                when omitted.
             max_window_tokens: Hard cap on deduplicated tokens emitted across
-                all contiguous windows from one call.
+                all contiguous windows from one call. Defaults to
+                ``stage2_settings.stitcher_max_window_tokens`` when omitted.
+            stage2_settings: Optional settings override. Defaults to the
+                shared :data:`~plagiarism_engine.settings.default_settings`
+                Stage 2 group.
 
         Raises:
             TypeError: If caps are not integers.
             ValueError: If caps are not positive.
         """
+
+        resolved_settings = stage2_settings or default_settings.stage2
+        if max_chunks_per_stitch is None:
+            max_chunks_per_stitch = resolved_settings.stitcher_max_chunks_per_stitch
+        if max_window_tokens is None:
+            max_window_tokens = resolved_settings.stitcher_max_window_tokens
 
         if not isinstance(max_chunks_per_stitch, int):
             raise TypeError("max_chunks_per_stitch must be an integer.")

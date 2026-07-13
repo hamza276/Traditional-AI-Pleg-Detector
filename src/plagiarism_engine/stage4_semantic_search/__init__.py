@@ -1,5 +1,6 @@
 """Stage 4: semantic vector search and cross-lingual embedding layer."""
 
+from .ann_index import HnswVectorIndex
 from .calibration import (
     CalibratedVectorMatch,
     LanguagePairCalibration,
@@ -11,6 +12,7 @@ from .embedding_cache import (
     EmbeddingCacheKeyBuilder,
     Float32Vector,
     InMemoryEmbeddingCache,
+    build_default_embedding_cache_backend,
 )
 from .embedding_engine import (
     DeterministicHashingEncoder,
@@ -35,12 +37,14 @@ from .orchestrator import (
     Stage4Features,
     Stage4Result,
 )
+from .redis_embedding_cache import RedisEmbeddingCacheBackend
 from .segmentation import (
     MultiGranularFrameSplitter,
     SegmentationMode,
     SemanticSegment,
     TextScope,
 )
+from .sentence_transformer_encoder import SentenceTransformerEncoder
 
 __all__ = [
     "CacheLookupStats",
@@ -55,16 +59,19 @@ __all__ = [
     "EmbeddingResult",
     "Float32Matrix",
     "Float32Vector",
+    "HnswVectorIndex",
     "InMemoryEmbeddingCache",
     "LanguagePairCalibration",
     "LanguagePairThresholdPolicy",
     "LocalVectorIndex",
     "MultiGranularFrameSplitter",
+    "RedisEmbeddingCacheBackend",
     "SegmentationMode",
     "SemanticSearchOrchestrator",
     "SemanticSearchPair",
     "SemanticSegment",
     "SemanticVectorMatch",
+    "SentenceTransformerEncoder",
     "Stage4Features",
     "Stage4Result",
     "TextScope",
@@ -72,4 +79,5 @@ __all__ = [
     "VectorEncoder",
     "VectorIndexType",
     "VectorSearchResult",
+    "build_default_embedding_cache_backend",
 ]
